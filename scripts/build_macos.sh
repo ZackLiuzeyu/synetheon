@@ -15,7 +15,6 @@ DIST="$ROOT/dist"
 
 BUN="${BUN:-$(command -v bun || true)}"
 [ -z "$BUN" ] && [ -x "$HOME/.bun/bin/bun" ] && BUN="$HOME/.bun/bin/bun"
-[ -z "$BUN" ] && [ -x "$HOME/.local/share/multiagents/bin/bun" ] && BUN="$HOME/.local/share/multiagents/bin/bun"
 [ -z "$BUN" ] && { echo "bun not found (set BUN=/path/to/bun)" >&2; exit 1; }
 echo "==> bun: $BUN ($("$BUN" --version))"
 

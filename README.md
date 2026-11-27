@@ -98,7 +98,7 @@ Gemini（agy）和 Claude/Codex 不同：它每次只跑一轮（`agy -p`），�
 ## 注意
 
 - **⌘W 只关窗口**，App、后端和 agent 都继续运行；点 Dock 图标或「窗口 → 显示主窗口」（⌘0）回来。**⌘Q 才是退出**，退出时由 App 启动的 agent 会被停止，之后可用「重新拉起断开的 agent」恢复。
-- **旧服务**：`~/.local/share/multiagents` 里的旧控制台若仍占着 7900 端口，App 会直接连上它而不是启动内置后端。想用新的内置后端，先停掉旧服务，或在设置里换个端口。会话数据都在 `~/.multiagents/peers.db`，新旧共用。
+- **端口**：7900 已被别的控制台服务占用时，App 会直接连上它而不是启动内置后端；可在设置里换个端口。会话数据在 `~/.multiagents/peers.db`。
 - App 本身不开 App Sandbox：App Sandbox 会被所有子进程继承，并把 HOME 重定向到容器里，claude/codex 会找不到登录信息和配置，根本跑不起来。限制 agent 范围的是上面的项目沙盒。
 - 打包脚本会自动用钥匙串里的 Developer ID 证书签名（Hardened Runtime），并用公司统一的公证凭证公证、装订票据（与 pncs_app 的发布脚本相同）：优先钥匙串里的 `punovia-notary`（可用 `NOTARY_PROFILE` 改），不可用时改用 App Store Connect API Key（`ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_PRIVATE_KEY_PATH`，或 Blitz 的 `~/.blitz/asc-agent/config.json`）。本地快速打包可用 `NOTARIZE=0` 跳过公证。
 - 后端改动：① `dashboard/server.ts` 新增 `MULTIAGENTS_WEB_HOST` / `MULTIAGENTS_WEB_TOKEN`，默认仍只监听 127.0.0.1，监听其他地址时必须设置令牌；② 项目沙盒（`orchestrator/confinement.ts`，接入 launcher / runtime / api-driver / codex-driver，测试在 `tests/confinement.test.ts`）。
