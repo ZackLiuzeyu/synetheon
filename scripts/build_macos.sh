@@ -111,11 +111,25 @@ if [ "${NOTARIZE:-1}" != "0" ] && [ -n "$IDENTITY" ]; then
   if notary_auth; then
     echo "==> notarizing (${NOTARY_ARGS[0]} …)"
     ditto -c -k --keepParent "$APP" "$DIST/Troika.zip"
-    xcrun notarytool submit "$DIST/Troika.zip" "${NOTARY_ARGS[@]}" --wait | tee "$DIST/notary.log"
+    # Submit, then wait separately: a dropped connection while waiting reconnects instead of failing
+    sub=""
+    for _ in 1 2 3; do
+      sub="$(xcrun notarytool submit "$DIST/Troika.zip" "${NOTARY_ARGS[@]}" 2>&1 | sed -n 's/^ *id: //p' | head -1)"
+      [ -n "$sub" ] && break; echo "    submit failed, retrying in 20 s"; sleep 20
+    done
     rm -f "$DIST/Troika.zip"
-    if ! grep -q "status: Accepted" "$DIST/notary.log"; then
-      sub="$(sed -n 's/^ *id: //p' "$DIST/notary.log" | head -1)"
-      [ -n "$sub" ] && xcrun notarytool log "$sub" "${NOTARY_ARGS[@]}" || true
+    [ -z "$sub" ] && { echo "!! could not submit for notarization" >&2; exit 1; }
+    echo "    submitted $sub"
+    status="In Progress"
+    for _ in $(seq 1 12); do   # up to ~3 h of 15-minute waits
+      xcrun notarytool wait "$sub" "${NOTARY_ARGS[@]}" --timeout 15m >/dev/null 2>&1 || true
+      status="$(xcrun notarytool info "$sub" "${NOTARY_ARGS[@]}" 2>/dev/null | sed -n 's/^ *status: //p' | head -1)"
+      [ "$status" != "In Progress" ] && [ -n "$status" ] && break
+      echo "    still in progress…"
+    done
+    echo "    status: $status"
+    if [ "$status" != "Accepted" ]; then
+      xcrun notarytool log "$sub" "${NOTARY_ARGS[@]}" || true
       echo "!! notarization was not accepted" >&2; exit 1
     fi
     staple_retry "$APP"

@@ -227,20 +227,43 @@ def staple(path, attempts=8, wait=45):
     die(f"装订公证票据失败：{path}")
 
 
-def notarize(path, auth):
-    r = run(["xcrun", "notarytool", "submit", path, *auth, "--wait", "--output-format", "json"], capture=True)
-    info = {}
+def _notary_json(args, auth):
+    r = subprocess.run(["xcrun", "notarytool", *args, *auth, "--output-format", "json"], capture_output=True, text=True)
     for chunk in (r.stdout.strip(), *reversed(r.stdout.strip().splitlines())):
         try:
-            info = json.loads(chunk)
-            break
+            return r.returncode, json.loads(chunk)
         except ValueError:
             continue
-    if info.get("status") != "Accepted":
-        if info.get("id"):
-            run(["xcrun", "notarytool", "log", info["id"], *auth], check=False)
-        die(f"公证未通过：{info.get('status', r.stdout[-500:])}")
-    log(f"  ✓ 公证通过（{info.get('id')}）")
+    return r.returncode, {"message": (r.stderr or r.stdout).strip()[-800:]}
+
+
+def notarize(path, auth, max_minutes=90):
+    """提交后单独等待：网络断开或 --wait 中途出错时重连继续等，不重复提交。DMG 可能要处理 10–30 分钟。"""
+    sub_id = None
+    for attempt in range(3):
+        print(f"  $ xcrun notarytool submit {os.path.basename(path)}", flush=True)
+        _, info = _notary_json(["submit", path], auth)
+        sub_id = info.get("id")
+        if sub_id:
+            break
+        warn(f"提交失败（第 {attempt + 1} 次）：{info.get('message', '')}")
+        time.sleep(20)
+    if not sub_id:
+        die("公证提交失败")
+    log(f"  已提交（{sub_id}），等待 Apple 处理…")
+    deadline = time.time() + max_minutes * 60
+    status = "In Progress"
+    while time.time() < deadline:
+        _notary_json(["wait", sub_id, "--timeout", "15m"], auth)
+        _, info = _notary_json(["info", sub_id], auth)
+        status = info.get("status", status)
+        if status != "In Progress":
+            break
+        log(f"  仍在处理（已等 {int((time.time() - deadline) / 60 + max_minutes)} 分钟）…")
+    if status != "Accepted":
+        run(["xcrun", "notarytool", "log", sub_id, *auth], check=False)
+        die(f"公证未通过：{status}（{sub_id}）")
+    log(f"  ✓ 公证通过（{sub_id}）")
 
 
 def build_app(a, version, build):
