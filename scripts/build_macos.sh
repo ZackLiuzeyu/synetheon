@@ -4,7 +4,8 @@
 #
 #   scripts/build_macos.sh            # build
 #   scripts/build_macos.sh --install  # build, then copy to /Applications
-#   NOTARY_PROFILE=notary scripts/build_macos.sh   # also notarize (xcrun notarytool store-credentials notary …)
+#   NOTARIZE=0 scripts/build_macos.sh   # skip notarization (quick local build)
+# Full release (version, tests, DMG, notarization, tag): ./release — see docs/RELEASE.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

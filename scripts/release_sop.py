@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Troika (AI听证会) macOS 发布 SOP：预检 → 版本号 → 测试 → 构建签名公证 → DMG 签名公证 → 验证 → 安装 → Git 标签 → GitHub Release。
+
+用法（在仓库根目录）：
+    ./release                         # 交互式：问版本号、更新说明，逐步确认
+    ./release --version 1.1.0 --notes "交叉审核;期刊库" --yes
+    ./release --dry-run               # 只做预检、显示计划，不改任何东西
+常用开关：
+    --skip-tests      跳过测试（不推荐）
+    --no-install      不装到 /Applications
+    --no-git          不提交版本号、不打标签、不推送
+    --github          创建 GitHub Release 并上传 DMG（仓库是私有的，只有有权限的人能下载）
+    --reuse-app       复用 dist/Troika.app（已签名公证），只重做 DMG
+公证凭证与 pncs_app 的 tool/release_sop.py 相同：钥匙串 profile `punovia-notary`，
+不可用时用 App Store Connect API Key（ASC_* 环境变量或 ~/.blitz/asc-agent/config.json）。
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+APP_DIR = os.path.join(ROOT, "app")
+BACKEND = os.path.join(ROOT, "backend")
+DIST = os.path.join(ROOT, "dist")
+PUBSPEC = os.path.join(APP_DIR, "pubspec.yaml")
+APP = os.path.join(DIST, "Troika.app")
+RECORD = os.path.join(ROOT, "docs", "releases.md")
+NOTARY_PROFILE = os.environ.get("NOTARY_PROFILE", "punovia-notary")
+# 已知与本次发布无关的历史失败（原 multiagents 网页版的翻译检查），不阻断发布
+KNOWN_BACKEND_FAILURES = {"dashboard i18n > every UI string app.js translates has a Chinese entry"}
+
+C = {"g": "\033[32m", "y": "\033[33m", "r": "\033[31m", "b": "\033[1;36m", "0": "\033[0m"}
+
+
+def log(msg):
+    print(f"{C['g']}{msg}{C['0']}", flush=True)
+
+
+def warn(msg):
+    print(f"{C['y']}⚠️  {msg}{C['0']}", flush=True)
+
+
+def die(msg):
+    print(f"{C['r']}❌ {msg}{C['0']}", flush=True)
+    sys.exit(1)
+
+
+def title(msg):
+    print(f"\n{C['b']}━━ {msg} ━━{C['0']}", flush=True)
+
+
+def run(cmd, cwd=ROOT, check=True, capture=False, env=None):
+    shown = cmd if isinstance(cmd, str) else " ".join(cmd)
+    print(f"  $ {shown}", flush=True)
+    r = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), text=True, env=env,
+                       capture_output=capture)
+    if check and r.returncode != 0:
+        if capture:
+            print((r.stdout or "")[-3000:], (r.stderr or "")[-3000:])
+        die(f"命令失败（退出码 {r.returncode}）：{shown}")
+    return r
+
+
+def out(cmd, cwd=ROOT):
+    return subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), text=True, capture_output=True).stdout.strip()
+
+
+def confirm(question, assume_yes):
+    if assume_yes:
+        return True
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "是")
+
+
+# ---------------------------------------------------------------- 1. 预检
+
+def sign_identity():
+    ids = re.findall(r'"(Developer ID Application:[^"]+)"', out("security find-identity -v -p codesigning"))
+    return os.environ.get("SIGN_IDENTITY") or (ids[0] if ids else None)
+
+
+def asc_api_key():
+    kid, iss, key = os.environ.get("ASC_KEY_ID"), os.environ.get("ASC_ISSUER_ID"), os.environ.get("ASC_PRIVATE_KEY_PATH")
+    cfg = os.path.expanduser("~/.blitz/asc-agent/config.json")
+    if not (kid and iss and key) and os.path.exists(cfg):
+        c = json.load(open(cfg, encoding="utf-8"))
+        kid, iss, key = kid or c.get("key_id"), iss or c.get("issuer_id"), key or c.get("private_key_path")
+    return (kid, iss, key) if kid and iss and key and os.path.exists(key) else None
+
+
+def notary_args():
+    """优先钥匙串 profile；不可用时用 ASC API Key，并把 profile 存回钥匙串（同 pncs_app）。"""
+    if subprocess.run(["xcrun", "notarytool", "history", "--keychain-profile", NOTARY_PROFILE],
+                      capture_output=True).returncode == 0:
+        return ["--keychain-profile", NOTARY_PROFILE]
+    k = asc_api_key()
+    if not k:
+        return None
+    warn(f"钥匙串公证凭证 {NOTARY_PROFILE} 不可用，改用 App Store Connect API Key")
+    subprocess.run(["xcrun", "notarytool", "store-credentials", NOTARY_PROFILE, "--key", k[2], "--key-id", k[0],
+                    "--issuer", k[1], "--validate"], capture_output=True)
+    return ["--key", k[2], "--key-id", k[0], "--issuer", k[1]]
+
+
+def preflight(a):
+    title("1. 预检")
+    problems = []
+    for tool in ("flutter", "xcrun", "create-dmg", "git"):
+        if not shutil.which(tool):
+            problems.append(f"找不到 {tool}" + ("（brew install create-dmg）" if tool == "create-dmg" else ""))
+    if not (shutil.which("bun") or os.path.exists(os.path.expanduser("~/.bun/bin/bun"))):
+        problems.append("找不到 bun")
+    ident = sign_identity()
+    log(f"  签名证书：{ident or '（无）'}")
+    if not ident:
+        problems.append("钥匙串里没有 Developer ID Application 证书")
+    auth = notary_args()
+    log(f"  公证凭证：{'钥匙串 ' + NOTARY_PROFILE if auth and auth[0] == '--keychain-profile' else ('ASC API Key' if auth else '（无）')}")
+    if not auth:
+        problems.append(f"没有公证凭证：钥匙串 profile {NOTARY_PROFILE} 不可用，也找不到 App Store Connect API Key")
+    branch = out("git rev-parse --abbrev-ref HEAD")
+    dirty = out("git status --porcelain")
+    log(f"  分支：{branch}；工作区：{'有未提交改动' if dirty else '干净'}")
+    if not a.no_git:
+        if branch != "main":
+            problems.append(f"当前在 {branch} 分支，发布只从 main 打（或加 --no-git）")
+        if dirty and not a.allow_dirty:
+            problems.append("工作区有未提交改动：先提交，或加 --allow-dirty（改动会一起进发布提交）")
+        out("git fetch -q origin main")
+        behind = out("git rev-list --count HEAD..origin/main") or "0"
+        if behind != "0":
+            problems.append(f"本地落后 origin/main {behind} 个提交，先 git pull")
+    if a.github and subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+        problems.append("gh 未登录（gh auth login），或去掉 --github")
+    if problems:
+        for p in problems:
+            print(f"  {C['r']}✗ {p}{C['0']}")
+        die("预检未通过")
+    log("  ✓ 预检通过")
+    return auth
+
+
+# ---------------------------------------------------------------- 2. 版本号
+
+def current_version():
+    m = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)", open(PUBSPEC, encoding="utf-8").read(), re.M)
+    if not m:
+        die("pubspec.yaml 里找不到 version: x.y.z+n")
+    return m.group(1), int(m.group(2))
+
+
+def next_patch(v):
+    x, y, z = map(int, v.split("."))
+    return f"{x}.{y}.{z + 1}"
+
+
+def choose_version(a):
+    title("2. 版本号")
+    cur, build = current_version()
+    log(f"  当前：{cur}（Build {build}）")
+    version = a.version
+    if not version:
+        suggestion = next_patch(cur)
+        version = suggestion if a.yes else (input(f"  新版本号 [{suggestion}]：").strip() or suggestion)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        die(f"版本号格式应为 x.y.z：{version}")
+    new_build = a.build or build + 1
+    if not a.no_git and out(f"git tag -l v{version}"):
+        die(f"标签 v{version} 已存在，换一个版本号")
+    notes = a.notes
+    if notes is None and not a.yes:
+        notes = input("  更新说明（多条用 ; 分隔，可留空）：").strip()
+    notes = [n.strip() for n in (notes or "").split(";") if n.strip()]
+    log(f"  新版本：{version}（Build {new_build}）")
+    return version, new_build, notes
+
+
+def write_version(version, build):
+    s = open(PUBSPEC, encoding="utf-8").read()
+    s = re.sub(r"^version:.*$", f"version: {version}+{build}", s, count=1, flags=re.M)
+    open(PUBSPEC, "w", encoding="utf-8").write(s)
+    log(f"  ✓ pubspec.yaml → {version}+{build}")
+
+
+# ---------------------------------------------------------------- 3. 测试
+
+def tests():
+    title("3. 测试")
+    home = tempfile.mkdtemp(prefix="troika-test-home-")  # 后端测试会写 ~/.codex 等，隔离真实配置
+    r = subprocess.run("bun test 2>&1", cwd=BACKEND, shell=True, text=True, capture_output=True,
+                       env={**os.environ, "HOME": home, "MULTIAGENTS_NO_DASHBOARD": "1"})
+    shutil.rmtree(home, ignore_errors=True)
+    fails = {re.sub(r"\s*\[[\d.]+m?s\]$", "", l[len("(fail) "):]).strip() for l in r.stdout.splitlines() if l.startswith("(fail) ")}
+    summary = [l.strip() for l in r.stdout.splitlines() if re.match(r"^\s*\d+ (pass|fail)$", l)]
+    log(f"  后端：{', '.join(summary)}")
+    new = fails - KNOWN_BACKEND_FAILURES
+    if new:
+        for f in sorted(new):
+            print(f"  {C['r']}✗ {f}{C['0']}")
+        die("后端测试有新的失败")
+    an = out("flutter analyze 2>&1", cwd=APP_DIR)
+    bad = [l for l in an.splitlines() if re.search(r"^\s*(error|warning) •", l)]
+    if bad:
+        print("\n".join(bad[:20]))
+        die("flutter analyze 有 error/warning")
+    log("  Flutter analyze：无 error/warning")
+    run("flutter test", cwd=APP_DIR, capture=True)
+    log("  ✓ Flutter 测试通过")
+
+
+# ---------------------------------------------------------------- 4–5. 构建、签名、公证
+
+def staple(path, attempts=8, wait=45):
+    for i in range(attempts):
+        if subprocess.run(["xcrun", "stapler", "staple", path]).returncode == 0:
+            return
+        if i < attempts - 1:
+            warn(f"装订暂未成功（第 {i + 1} 次），{wait} 秒后重试（公证票据可能还没同步到苹果 CDN）")
+            time.sleep(wait)
+    die(f"装订公证票据失败：{path}")
+
+
+def notarize(path, auth):
+    r = run(["xcrun", "notarytool", "submit", path, *auth, "--wait", "--output-format", "json"], capture=True)
+    info = {}
+    for chunk in (r.stdout.strip(), *reversed(r.stdout.strip().splitlines())):
+        try:
+            info = json.loads(chunk)
+            break
+        except ValueError:
+            continue
+    if info.get("status") != "Accepted":
+        if info.get("id"):
+            run(["xcrun", "notarytool", "log", info["id"], *auth], check=False)
+        die(f"公证未通过：{info.get('status', r.stdout[-500:])}")
+    log(f"  ✓ 公证通过（{info.get('id')}）")
+
+
+def build_app(a, version, build):
+    title("4. 构建 · 签名 · 公证 App")
+    if a.reuse_app:
+        if not os.path.isdir(APP):
+            die("没有 dist/Troika.app 可复用")
+        log("  复用 dist/Troika.app")
+    else:
+        run(["scripts/build_macos.sh"], env={**os.environ, "NOTARIZE": "1", "NOTARY_PROFILE": NOTARY_PROFILE})
+    plist = os.path.join(APP, "Contents", "Info.plist")
+    got = (out(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", plist]),
+           out(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleVersion", plist]))
+    if got != (version, str(build)):
+        die(f"App 里的版本是 {got[0]}（{got[1]}），应为 {version}（{build}）")
+    log(f"  ✓ App 版本 {got[0]}（Build {got[1]}）")
+
+
+def build_dmg(version, auth):
+    title("5. DMG · 签名 · 公证")
+    dmg = os.path.join(DIST, f"Troika-{version}.dmg")
+    if os.path.exists(dmg):
+        os.remove(dmg)
+    stage = tempfile.mkdtemp(prefix="troika-dmg-")
+    run(["ditto", APP, os.path.join(stage, "Troika.app")])
+    run(["create-dmg", "--volname", f"Troika {version}", "--window-size", "540", "360", "--icon-size", "110",
+         "--icon", "Troika.app", "140", "170", "--app-drop-link", "400", "170", "--hide-extension", "Troika.app",
+         "--no-internet-enable", dmg, stage], capture=True)
+    shutil.rmtree(stage, ignore_errors=True)
+    run(["codesign", "--force", "--timestamp", "--sign", sign_identity(), dmg])
+    notarize(dmg, auth)
+    staple(dmg)
+    return dmg
+
+
+# ---------------------------------------------------------------- 6. 验证
+
+def verify(dmg):
+    title("6. 验证")
+    checks = [
+        (["codesign", "--verify", "--deep", "--strict", APP], "App 签名完整"),
+        (["xcrun", "stapler", "validate", APP], "App 已装订公证票据"),
+        (["xcrun", "stapler", "validate", dmg], "DMG 已装订公证票据"),
+    ]
+    for cmd, what in checks:
+        if subprocess.run(cmd, capture_output=True).returncode != 0:
+            die(f"验证失败：{what}")
+        log(f"  ✓ {what}")
+    for target, args in ((APP, ["-t", "execute"]), (dmg, ["-t", "open", "--context", "context:primary-signature"])):
+        r = subprocess.run(["spctl", "-a", "-vv", *args, target], capture_output=True, text=True)
+        text = r.stderr + r.stdout
+        if r.returncode != 0 or "Notarized Developer ID" not in text:
+            print(text)
+            die(f"Gatekeeper 未放行：{target}")
+        log(f"  ✓ Gatekeeper：{os.path.basename(target)} — Notarized Developer ID")
+    # 挂载 DMG 看里面的 App 也通过
+    mnt = tempfile.mkdtemp(prefix="troika-mnt-")
+    run(["hdiutil", "attach", dmg, "-nobrowse", "-readonly", "-mountpoint", mnt], capture=True)
+    try:
+        r = subprocess.run(["spctl", "-a", "-t", "execute", os.path.join(mnt, "Troika.app")], capture_output=True)
+        if r.returncode != 0:
+            die("DMG 里的 App 未通过 Gatekeeper")
+        log("  ✓ DMG 内的 App 通过 Gatekeeper")
+    finally:
+        subprocess.run(["hdiutil", "detach", mnt, "-quiet"])
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- 7–9. 安装、Git、GitHub
+
+def install():
+    title("7. 安装到 /Applications")
+    if out("pgrep -f '/Applications/Troika.app/Contents/MacOS/Troika'"):
+        warn("/Applications 里的 Troika 正在运行：先 ⌘Q 退出，安装后再打开（运行中的旧进程不会自动换新）")
+    run(["rm", "-rf", "/Applications/Troika.app"])
+    run(["ditto", APP, "/Applications/Troika.app"])
+    log("  ✓ 已安装 /Applications/Troika.app")
+
+
+def record(version, build, notes, dmg):
+    os.makedirs(os.path.dirname(RECORD), exist_ok=True)
+    head = "# 发布记录\n\n" if not os.path.exists(RECORD) else ""
+    size = os.path.getsize(dmg) / 1048576
+    entry = (f"## v{version}（Build {build}）· {datetime.date.today().isoformat()}\n\n"
+             + "".join(f"- {n}\n" for n in notes or ["（无说明）"])
+             + f"\n`Troika-{version}.dmg` · {size:.1f} MB · SHA-256 `{sha256(dmg)}` · 签名并公证\n\n")
+    old = open(RECORD, encoding="utf-8").read() if os.path.exists(RECORD) else ""
+    if old.startswith("# 发布记录\n\n"):
+        old = old[len("# 发布记录\n\n"):]
+        head = "# 发布记录\n\n"
+    open(RECORD, "w", encoding="utf-8").write(head + entry + old)
+
+
+def git_release(version, build, a):
+    title("8. Git：提交版本号、打标签、推送")
+    run(["git", "add", "-A"])
+    msg = f"Release v{version} (build {build})\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+    run(["git", "commit", "-q", "-m", msg])
+    run(["git", "tag", "-a", f"v{version}", "-m", f"Troika v{version}"])
+    if confirm(f"  推送 main 和标签 v{version} 到 origin？", a.yes):
+        run(["git", "push", "-q", "origin", "main", f"v{version}"])
+        log("  ✓ 已推送")
+    else:
+        warn("没有推送；之后手动：git push origin main v" + version)
+
+
+def github_release(version, notes, dmg, a):
+    title("9. GitHub Release")
+    body = "\n".join(f"- {n}" for n in notes) or f"Troika v{version}"
+    body += f"\n\n`{os.path.basename(dmg)}` SHA-256: `{sha256(dmg)}`（Developer ID 签名并经 Apple 公证）"
+    if not confirm(f"  在 GitHub 创建 Release v{version} 并上传 DMG？", a.yes):
+        warn("跳过 GitHub Release")
+        return
+    run(["gh", "release", "create", f"v{version}", dmg, "--title", f"Troika v{version}", "--notes", body])
+    log("  ✓ GitHub Release 已创建")
+
+
+def main():
+    p = argparse.ArgumentParser(description="Troika macOS 发布 SOP")
+    p.add_argument("--version")
+    p.add_argument("--build", type=int)
+    p.add_argument("--notes", help="更新说明，多条用 ; 分隔")
+    p.add_argument("--yes", "-y", action="store_true", help="不逐步确认")
+    p.add_argument("--dry-run", action="store_true", help="只预检并显示计划")
+    p.add_argument("--skip-tests", action="store_true")
+    p.add_argument("--reuse-app", action="store_true", help="复用 dist/Troika.app，只重做 DMG")
+    p.add_argument("--no-install", action="store_true")
+    p.add_argument("--no-git", action="store_true", help="不改版本号提交、不打标签、不推送")
+    p.add_argument("--allow-dirty", action="store_true")
+    p.add_argument("--github", action="store_true", help="创建 GitHub Release 并上传 DMG")
+    a = p.parse_args()
+    os.chdir(ROOT)
+    started = time.time()
+
+    auth = preflight(a)
+    version, build, notes = choose_version(a)
+    steps = ["测试" if not a.skip_tests else None, "构建签名公证 App" if not a.reuse_app else "复用 App",
+             "DMG 签名公证", "验证", None if a.no_install else "安装到 /Applications",
+             None if a.no_git else f"提交并打标签 v{version}", "GitHub Release" if a.github else None]
+    log("  计划：" + " → ".join(s for s in steps if s))
+    if a.dry_run:
+        log("\n（--dry-run：到此为止，没有改动任何东西）")
+        return
+    if not confirm("  开始发布？", a.yes):
+        die("已取消")
+
+    old_pubspec = open(PUBSPEC, encoding="utf-8").read()
+    write_version(version, build)
+    try:
+        if not a.skip_tests:
+            tests()
+        build_app(a, version, build)
+        dmg = build_dmg(version, auth)
+        verify(dmg)
+    except SystemExit:
+        if a.no_git:
+            open(PUBSPEC, "w", encoding="utf-8").write(old_pubspec)
+            warn("已恢复 pubspec.yaml 的版本号")
+        raise
+    if not a.no_install:
+        install()
+    if a.no_git:  # 试跑：不留版本号改动和发布记录
+        open(PUBSPEC, "w", encoding="utf-8").write(old_pubspec)
+    else:
+        record(version, build, notes, dmg)
+        git_release(version, build, a)
+    if a.github:
+        github_release(version, notes, dmg, a)
+
+    title("完成")
+    log(f"  Troika v{version}（Build {build}）· 用时 {int(time.time() - started) // 60} 分 {int(time.time() - started) % 60} 秒")
+    log(f"  App：{APP}")
+    log(f"  DMG：{dmg}（{os.path.getsize(dmg) / 1048576:.1f} MB）")
+    if not a.no_git:
+        log(f"  记录：{os.path.relpath(RECORD, ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

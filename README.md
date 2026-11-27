@@ -22,6 +22,7 @@ design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各�
 ## 使用
 
 ```bash
+./release                         # 正式发布：测试 → 签名 → 公证 → DMG → 安装 → 打标签（见 docs/RELEASE.md）
 scripts/build_macos.sh            # 打包到 dist/Troika.app
 scripts/build_macos.sh --install  # 打包并复制到 /Applications
 ```
