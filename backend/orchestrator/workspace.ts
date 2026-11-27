@@ -86,7 +86,7 @@ export function createWorkspace(projectDir: string, sessionId: string, slotId: n
 }
 
 /** Commit the workspace's changes to its branch (by the person, on merge). Returns whether there was anything. */
-function commitWorkspace(ws: Workspace, message: string): boolean {
+export function commitWorkspace(ws: Workspace, message: string): boolean {
   const pathspec = [".", ...GENERATED.map((g) => `:(exclude)${g}`)];
   git(ws.path, ["add", "-A", "--", ...pathspec]);
   if (git(ws.path, ["diff", "--cached", "--quiet"], [0, 1]).code === 0) return false;

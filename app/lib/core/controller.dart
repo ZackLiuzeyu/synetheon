@@ -210,6 +210,8 @@ class AppController extends ChangeNotifier {
     gitError = null;
     gitDiffs.clear();
     changesSlot = null;
+    branches = null;
+    pr = null;
     // A terminal belongs to its session's folder
     _closeAllTerminals();
     composerTo = 'all';
@@ -253,7 +255,10 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _pollActivity();
     if (t == 'stats') loadPlanUsage();
-    if (t == 'changes') loadGit();
+    if (t == 'changes') {
+      loadGit();
+      loadPr();
+    }
   }
 
   void messageSlot(Slot slot) {
@@ -424,7 +429,10 @@ class AppController extends ChangeNotifier {
   void showChanges(int? slotId) {
     changesSlot = slotId;
     git = null;
+    branches = null;
+    pr = null;
     gitDiffs.clear();
+    unawaited(loadPr());
     setTab('changes');
   }
 
@@ -432,6 +440,40 @@ class AppController extends ChangeNotifier {
   bool _gitLoading = false;
   DateTime _gitAt = DateTime(0);
   final gitDiffs = <String, Json>{};
+
+  /// Branches / remote of the shown checkout, and the open PR of its branch (gh)
+  Json? branches;
+  Json? pr;
+  bool prLoading = false;
+
+  Future<void> loadBranches() async {
+    final s = sid;
+    if (s == null || api == null) return;
+    final scope = changesSlot;
+    try {
+      final r = await api!.get('/api/git/branches', gitScope);
+      if (s != sid || scope != changesSlot) return;
+      branches = (r as Map).cast();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadPr() async {
+    final s = sid;
+    if (s == null || api == null || prLoading) return;
+    final scope = changesSlot;
+    prLoading = true;
+    try {
+      final r = await api!.get('/api/git/pr', gitScope);
+      if (s != sid || scope != changesSlot) return;
+      pr = ((r as Map)['pr'] as Map?)?.cast();
+    } catch (_) {
+      pr = null;
+    } finally {
+      prLoading = false;
+      notifyListeners();
+    }
+  }
 
   int get changesCount => git?['repo'] == true ? ((git!['files'] as List?)?.length ?? 0) : 0;
 
@@ -448,6 +490,7 @@ class AppController extends ChangeNotifier {
       final changed = jsonEncode(r) != jsonEncode(git);
       git = (r as Map).cast();
       gitError = null;
+      if (activeTab == 'changes') unawaited(loadBranches());
       if (changed) {
         gitDiffs.clear();
         notifyListeners();

@@ -147,6 +147,18 @@ void main() {
         {'path': 'notes/old.txt', 'status': 'deleted', 'additions': 0, 'deletions': 8, 'binary': false},
       ],
     };
+    app.branches = {
+      'repo': true,
+      'current': 'revise-intro',
+      'remote': 'origin',
+      'base': 'main',
+      'gh': true,
+      'branches': [
+        {'name': 'main', 'current': false, 'upstream': 'origin/main', 'ahead': 0, 'behind': 0},
+        {'name': 'revise-intro', 'current': true, 'upstream': 'origin/revise-intro', 'ahead': 2, 'behind': 0},
+      ],
+    };
+    app.pr = {'number': 12, 'url': 'https://github.com/o/r/pull/12', 'state': 'OPEN', 'title': 'Revise the intro', 'isDraft': false};
     app.gitDiffs['paper/intro.md'] = {
       'diff': 'diff --git a/x b/x\n@@ -1,3 +1,4 @@\n Background\n-Old claim about IgE.\n+Revised claim about IgE, with citation.\n+New sentence.\n Methods\n',
       'binary': false,

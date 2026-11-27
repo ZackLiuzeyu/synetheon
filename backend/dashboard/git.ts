@@ -17,7 +17,7 @@ import type { BrokerClient } from "../shared/broker-client.ts";
 import { ApiError } from "./control.ts";
 import { projectRoot } from "./files.ts";
 import { realPathLoose } from "../orchestrator/confinement.ts";
-import { GENERATED, workspaceOf } from "../orchestrator/workspace.ts";
+import { GENERATED, workspaceOf, commitWorkspace, type Workspace } from "../orchestrator/workspace.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 /** The orchestrator's own bookkeeping in the project: never listed or committed */
@@ -29,24 +29,31 @@ const DIFF_LIMIT = 400_000;
 
 interface GitResult { code: number; out: string; err: string }
 
-async function git(cwd: string, args: string[], allowCodes: number[] = [0]): Promise<GitResult> {
+/** Run a command without a shell; a non-allowed exit code becomes an ApiError with its last lines. */
+async function run(cmd: string[], cwd: string, allowCodes: number[] = [0], timeoutMs = GIT_TIMEOUT_MS): Promise<GitResult> {
   let proc;
   try {
-    proc = Bun.spawn(["git", ...args], {
+    proc = Bun.spawn(cmd, {
       cwd,
+      stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+      // Never wait for a password prompt: credentials come from the helper / gh login, or the call fails
+      env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
     });
   } catch {
-    throw new ApiError("git is not installed", 500);
+    throw new ApiError(`${cmd[0]} is not installed`, 500);
   }
-  const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, GIT_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; try { proc.kill(); } catch { /* gone */ } }, timeoutMs);
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   clearTimeout(timer);
-  if (!allowCodes.includes(code)) throw new ApiError((err || out).trim().split("\n").slice(-3).join(" ") || `git ${args[0]} failed (${code})`, 422);
+  if (timedOut) throw new ApiError(`${cmd[0]} ${cmd[1] ?? ""} took too long (over ${Math.round(timeoutMs / 1000)}s)`, 504);
+  if (!allowCodes.includes(code)) throw new ApiError((err || out).trim().split("\n").slice(-3).join(" ") || `${cmd[0]} ${cmd[1] ?? ""} failed (${code})`, 422);
   return { code, out, err };
 }
+
+const git = (cwd: string, args: string[], allowCodes: number[] = [0], timeoutMs?: number) => run(["git", ...args], cwd, allowCodes, timeoutMs);
 
 export interface ChangedFile {
   /** Project-relative, "/"-separated */
@@ -204,6 +211,120 @@ async function gitInit(root: string): Promise<{ message: string }> {
   return { message: "Initialized a git repository in the project" };
 }
 
+// --- Branches, remotes, pull requests ---
+
+const NET_TIMEOUT_MS = 120_000;
+
+/** The gh CLI (MULTIAGENTS_GH_COMMAND overrides it, for tests). */
+function ghCommand(): string[] | null {
+  const override = process.env.MULTIAGENTS_GH_COMMAND?.trim();
+  if (override) return override.split(/\s+/);
+  return Bun.which("gh") ? ["gh"] : null;
+}
+
+export interface BranchInfo { name: string; current: boolean; upstream: string | null; ahead: number; behind: number }
+
+/** Branches, the current one's upstream state, remotes and the default base for a PR. */
+export async function gitBranches(root: string) {
+  const info = await repoInfo(root);
+  if (!info) return { repo: false as const };
+  const current = (await git(root, ["branch", "--show-current"])).out.trim() || null;
+  const refs = (await git(root, ["for-each-ref", "refs/heads", "--format=%(refname:short)%00%(upstream:short)%00%(upstream:track,nobracket)"])).out;
+  const branches: BranchInfo[] = refs.split("\n").filter(Boolean).map((l) => {
+    const [name, upstream, track] = l.split("\0");
+    const ahead = /ahead (\d+)/.exec(track ?? "")?.[1];
+    const behind = /behind (\d+)/.exec(track ?? "")?.[1];
+    return { name: name!, current: name === current, upstream: upstream || null, ahead: Number(ahead ?? 0), behind: Number(behind ?? 0) };
+  });
+  const remotes = [...new Set((await git(root, ["remote"])).out.split("\n").filter(Boolean))];
+  const remote = remotes.includes("origin") ? "origin" : remotes[0] ?? null;
+  // Default PR base: the remote's HEAD branch, else main/master
+  let base: string | null = null;
+  if (remote) {
+    const head = await git(root, ["symbolic-ref", "-q", "--short", `refs/remotes/${remote}/HEAD`], [0, 1, 128]);
+    if (head.code === 0) base = head.out.trim().replace(`${remote}/`, "");
+  }
+  base ??= branches.some((b) => b.name === "main") ? "main" : branches.some((b) => b.name === "master") ? "master" : null;
+  return { repo: true as const, current, branches, remote, remotes, base, gh: ghCommand() !== null };
+}
+
+async function remoteOf(root: string): Promise<string> {
+  const remotes = (await git(root, ["remote"])).out.split("\n").filter(Boolean);
+  if (!remotes.length) throw new ApiError("The repository has no remote to push to (add one with git remote add origin <url>)");
+  return remotes.includes("origin") ? "origin" : remotes[0]!;
+}
+
+async function currentBranch(root: string): Promise<string> {
+  const b = (await git(root, ["branch", "--show-current"])).out.trim();
+  if (!b) throw new ApiError("Not on a branch (detached HEAD)");
+  return b;
+}
+
+async function validBranchName(root: string, name: unknown): Promise<string> {
+  if (typeof name !== "string" || !name.trim()) throw new ApiError("A branch name is required");
+  const r = await git(root, ["check-ref-format", "--branch", name.trim()], [0, 1, 128]);
+  if (r.code !== 0) throw new ApiError(`"${name}" is not a valid branch name`);
+  return r.out.trim();
+}
+
+/** Push the current branch (setting its upstream the first time). */
+async function gitPush(root: string): Promise<{ message: string; branch: string; remote: string }> {
+  const branch = await currentBranch(root);
+  const remote = await remoteOf(root);
+  const upstream = await git(root, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], [0, 128]);
+  await git(root, upstream.code === 0 ? ["push", "-q"] : ["push", "-q", "-u", remote, branch], [0], NET_TIMEOUT_MS);
+  return { message: `Pushed ${branch} to ${remote}`, branch, remote };
+}
+
+async function gitPull(root: string): Promise<{ message: string }> {
+  const r = await git(root, ["pull", "--ff-only", "-q"], [0], NET_TIMEOUT_MS);
+  return { message: r.err.includes("up to date") || r.out.includes("up to date") ? "Already up to date" : "Pulled the latest changes" };
+}
+
+async function gitCreateBranch(root: string, name: unknown): Promise<{ message: string }> {
+  const b = await validBranchName(root, name);
+  await git(root, ["switch", "-q", "-c", b]);
+  return { message: `Created and switched to ${b}` };
+}
+
+async function gitSwitch(root: string, name: unknown): Promise<{ message: string }> {
+  const b = await validBranchName(root, name);
+  await git(root, ["switch", "-q", b]);
+  return { message: `Switched to ${b}` };
+}
+
+/** The open PR of the current branch, if any (needs gh). */
+export async function gitPrStatus(root: string) {
+  const gh = ghCommand();
+  if (!gh) return { gh: false, pr: null };
+  const r = await run([...gh, "pr", "view", "--json", "number,url,state,title,isDraft"], root, [0, 1], 20_000).catch(() => null);
+  if (!r || r.code !== 0) return { gh: true, pr: null };
+  try { return { gh: true, pr: JSON.parse(r.out) }; } catch { return { gh: true, pr: null }; }
+}
+
+/**
+ * Push and open a pull request with gh. In a workspace the agent's uncommitted
+ * work is first committed to its branch.
+ */
+async function gitCreatePr(root: string, body: Record<string, unknown>, ws: Workspace | null, agentName: string | null) {
+  const gh = ghCommand();
+  if (!gh) throw new ApiError("Creating a pull request needs the GitHub CLI: install gh and run gh auth login");
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  if (!title) throw new ApiError("A title is required");
+  const text = typeof body.body === "string" ? body.body : "";
+  if (ws) commitWorkspace(ws, title);
+  const head = await currentBranch(root);
+  const base = typeof body.base === "string" && body.base.trim() ? await validBranchName(root, body.base) : null;
+  if (base === head) throw new ApiError(`The branch ${head} cannot be merged into itself: pick another base or create a branch first`);
+  await gitPush(root);
+  const args = [...gh, "pr", "create", "--title", title, "--body", text || (agentName ? `Work of ${agentName}, made with Troika.` : "Made with Troika."), "--head", head];
+  if (base) args.push("--base", base);
+  if (body.draft === true) args.push("--draft");
+  const r = await run(args, root, [0], NET_TIMEOUT_MS);
+  const url = r.out.trim().split("\n").reverse().find((l) => /^https?:\/\//.test(l.trim()))?.trim() ?? null;
+  return { message: url ? `Pull request created: ${url}` : "Pull request created", url, head, base };
+}
+
 /** The session's project folder, or with a slot id the agent's own workspace. */
 export async function rootFor(broker: BrokerClient, sessionId: string | null, slotId: unknown): Promise<string> {
   const project = await projectRoot(broker, sessionId);
@@ -223,6 +344,8 @@ export async function handleGit(broker: BrokerClient, op: string, req: Request, 
     const root = await rootFor(broker, url.searchParams.get("session_id"), url.searchParams.get("slot_id"));
     if (op === "status") return ok(await gitStatus(root));
     if (op === "diff") return ok(await gitDiff(root, url.searchParams.get("path") ?? ""));
+    if (op === "branches") return ok(await gitBranches(root));
+    if (op === "pr") return ok(await gitPrStatus(root));
     throw new ApiError(`Unknown git query "${op}"`, 404);
   }
   let body: Record<string, unknown>;
@@ -232,6 +355,18 @@ export async function handleGit(broker: BrokerClient, op: string, req: Request, 
     case "discard": return ok(await gitDiscard(root, body.paths));
     case "commit": return ok(await gitCommit(root, body.message, body.paths));
     case "init": return ok(await gitInit(root));
+    case "push": return ok(await gitPush(root));
+    case "pull": return ok(await gitPull(root));
+    case "branch":
+      if (body.slot_id !== undefined && body.slot_id !== null) throw new ApiError("An agent's workspace stays on its own branch");
+      return ok(await gitCreateBranch(root, body.name));
+    case "switch":
+      if (body.slot_id !== undefined && body.slot_id !== null) throw new ApiError("An agent's workspace stays on its own branch");
+      return ok(await gitSwitch(root, body.branch));
+    case "pr": {
+      const slot = body.slot_id !== undefined && body.slot_id !== null ? await broker.getSlot(Number(body.slot_id)).catch(() => null) : null;
+      return ok(await gitCreatePr(root, body, workspaceOf(slot), slot?.display_name ?? null));
+    }
     default: throw new ApiError(`Unknown git action "${op}"`, 404);
   }
 }

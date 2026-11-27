@@ -1,6 +1,7 @@
 // The Changes tab: what the agents changed in the project (git working tree vs
 // HEAD), file by file with diffs; selected files can be committed or discarded.
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/controller.dart';
 import '../core/i18n.dart';
@@ -156,16 +157,26 @@ class _ChangesPanelState extends State<ChangesPanel> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.call_split, size: 16),
-          const SizedBox(width: 6),
-          Text(g['branch'] as String? ?? tr('(no branch)'), style: const TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(width: 12),
-          Text(
-            tr(files.length == 1 ? '{n} changed file' : '{n} changed files', {'n': files.length}),
-            style: TextStyle(fontSize: 12.5, color: theme.hintColor),
+          Flexible(
+            child: BranchMenu(app: app, fallback: g['branch'] as String?),
           ),
-          const Spacer(),
-          IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh, size: 18), onPressed: app.loadGit),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              tr(files.length == 1 ? '{n} changed file' : '{n} changed files', {'n': files.length}),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: theme.hintColor),
+            ),
+          ),
+          PrButton(app: app, compact: MediaQuery.sizeOf(context).width < 700),
+          IconButton(
+            tooltip: tr('Refresh'),
+            icon: const Icon(Icons.refresh, size: 18),
+            onPressed: () {
+              app.loadGit();
+              app.loadPr();
+            },
+          ),
         ],
       ),
     );
@@ -403,4 +414,234 @@ class _DiffPaneState extends State<_DiffPane> {
       ],
     );
   }
+}
+
+// --- Branches, push / pull, pull requests ---
+
+/// The branch of the shown checkout, with switch / new branch / pull / push (the main folder only switches).
+class BranchMenu extends StatelessWidget {
+  const BranchMenu({super.key, required this.app, this.fallback});
+  final AppController app;
+  final String? fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final b = app.branches;
+    final current = b?['current'] as String? ?? fallback;
+    final list = [for (final x in (b?['branches'] as List? ?? const [])) (x as Map).cast<String, dynamic>()];
+    final me = list.where((x) => x['current'] == true).firstOrNull;
+    final ahead = me?['ahead'] as int? ?? 0, behind = me?['behind'] as int? ?? 0;
+    final hasRemote = b?['remote'] != null;
+    final upstream = me?['upstream'] as String?;
+    final workspace = app.changesSlot != null;
+    final sid = app.sid;
+
+    Future<void> act(String label, String op, [Json extra = const {}]) async {
+      final r = await app.run(label, () => app.post('git/$op', {...app.gitScope, ...extra}));
+      if (r != null) {
+        await app.loadGit();
+        await app.loadBranches();
+        if (op == 'push') app.loadPr();
+      }
+    }
+
+    return PopupMenuButton<VoidCallback>(
+      tooltip: tr('Branch'),
+      onSelected: (f) => f(),
+      itemBuilder: (_) => [
+        if (!workspace) ...[
+          for (final x in list)
+            PopupMenuItem(
+              value: () => act('Switch branch', 'switch', {'branch': x['name']}),
+              enabled: x['current'] != true,
+              child: Row(
+                children: [
+                  Icon(x['current'] == true ? Icons.check : Icons.call_split, size: 15),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('${x['name']}', overflow: TextOverflow.ellipsis)),
+                ],
+              ),
+            ),
+          PopupMenuItem(
+            value: () async {
+              final name = await promptDialog(context, title: tr('New branch'), label: 'Branch name', sid: sid);
+              if (name != null) await act('New branch', 'branch', {'name': name});
+            },
+            child: Row(children: [const Icon(Icons.add, size: 15), const SizedBox(width: 8), Text(tr('New branch…'))]),
+          ),
+          const PopupMenuDivider(),
+        ],
+        PopupMenuItem(
+          value: () => act('Pull', 'pull'),
+          enabled: upstream != null,
+          child: Row(children: [const Icon(Icons.download, size: 15), const SizedBox(width: 8), Text(tr('Pull (fast-forward only)'))]),
+        ),
+        PopupMenuItem(
+          value: () async {
+            final ok = await confirmDialog(
+              context,
+              title: tr('Push {branch}?', {'branch': current ?? ''}),
+              sid: sid,
+              message: tr('Its commits are sent to {remote}.', {'remote': '${b?['remote'] ?? 'origin'}'}),
+              confirmLabel: 'Push',
+            );
+            if (ok) await act('Push', 'push');
+          },
+          enabled: hasRemote,
+          child: Row(children: [const Icon(Icons.upload, size: 15), const SizedBox(width: 8), Text(tr('Push'))]),
+        ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.call_split, size: 16),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              current ?? tr('(no branch)'),
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (ahead > 0 || behind > 0) ...[
+            const SizedBox(width: 6),
+            Tooltip(
+              message: tr('{a} commit(s) to push, {b} to pull', {'a': ahead, 'b': behind}),
+              child: Text(
+                '${ahead > 0 ? '↑$ahead' : ''}${behind > 0 ? ' ↓$behind' : ''}',
+                style: TextStyle(fontSize: 12, color: theme.hintColor),
+              ),
+            ),
+          ] else if (hasRemote && upstream == null) ...[
+            const SizedBox(width: 6),
+            Text(tr('not pushed'), style: TextStyle(fontSize: 12, color: theme.hintColor)),
+          ],
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
+    );
+  }
+}
+
+/// The open PR of the branch (a link), or a button to create one.
+class PrButton extends StatelessWidget {
+  const PrButton({super.key, required this.app, this.compact = false});
+  final AppController app;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = app.branches;
+    if (b == null || b['remote'] == null) return const SizedBox.shrink();
+    final pr = app.pr;
+    if (pr != null && pr['url'] is String) {
+      final draft = pr['isDraft'] == true;
+      return Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Tooltip(
+          message: '${pr['title'] ?? ''}\n${pr['url']}',
+          child: ActionChip(
+            avatar: Icon(Icons.merge_type, size: 16, color: pr['state'] == 'MERGED' ? Palette.purple : Palette.green),
+            label: Text(
+              compact
+                  ? '#${pr['number']}'
+                  : 'PR #${pr['number']}${draft ? ' · ${tr('draft')}' : ''} · ${tr('${pr['state']}'.toLowerCase())}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            onPressed: () => launchUrl(Uri.parse(pr['url'] as String), mode: LaunchMode.externalApplication),
+          ),
+        ),
+      );
+    }
+    final workspace = app.changesSlot != null;
+    if (compact) {
+      return IconButton(
+        tooltip: tr(workspace ? 'Push & create PR' : 'Create PR'),
+        icon: const Icon(Icons.merge_type, size: 18),
+        onPressed: b['gh'] != true
+            ? () => app.toast(tr('Creating a pull request needs the GitHub CLI: install gh and run gh auth login'), ToastKind.warn)
+            : () => createPrDialog(context, app),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: OutlinedButton.icon(
+        icon: const Icon(Icons.merge_type, size: 16),
+        label: Text(tr(workspace ? 'Push & create PR' : 'Create PR')),
+        onPressed: b['gh'] != true
+            ? () => app.toast(tr('Creating a pull request needs the GitHub CLI: install gh and run gh auth login'), ToastKind.warn)
+            : () => createPrDialog(context, app),
+      ),
+    );
+  }
+}
+
+Future<void> createPrDialog(BuildContext context, AppController app) async {
+  final b = app.branches ?? const {};
+  final s = app.state!;
+  final slot = s.slotById(app.changesSlot);
+  final current = b['current'] as String? ?? '';
+  final names = [for (final x in (b['branches'] as List? ?? const [])) '${(x as Map)['name']}']..remove(current);
+  var base = (b['base'] as String?) != current && names.contains(b['base']) ? b['base'] as String : (names.isNotEmpty ? names.first : '');
+  final title = TextEditingController(text: slot != null ? tr('Work of {name}', {'name': slot.name}) : '');
+  final body = TextEditingController();
+  var draft = false;
+  String? url;
+  final ok = await formDialog(
+    context,
+    title: slot != null ? 'Push & create PR' : 'Create PR',
+    sub: '$current → ${b['remote'] ?? 'origin'}',
+    submitLabel: 'Create PR',
+    body: (ctx, update) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FieldRow('Title', TextField(controller: title, autofocus: true, decoration: dec())),
+        FieldRow('Description', TextField(controller: body, minLines: 4, maxLines: 10, decoration: dec('optional'))),
+        FieldRow(
+          'Merge into',
+          names.isEmpty
+              ? Padding(padding: const EdgeInsets.only(top: 10), child: Text(tr('the repository\'s default branch')))
+              : boxed(
+                  ctx,
+                  Pick<String>(value: base, items: [for (final n in names) (n, n)], onChanged: (v) => update(() => base = v ?? base)),
+                ),
+        ),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: draft,
+          onChanged: (v) => update(() => draft = v ?? false),
+          title: Text(tr('Draft pull request'), style: const TextStyle(fontSize: 13)),
+        ),
+        Text(
+          tr(
+            slot != null
+                ? 'The agent\'s uncommitted work is committed to its branch {branch}, pushed, and a pull request is opened on GitHub.'
+                : 'The branch {branch} is pushed and a pull request is opened on GitHub. Uncommitted changes are not included: commit them first.',
+            {'branch': current},
+          ),
+          style: TextStyle(fontSize: 12, color: Theme.of(ctx).hintColor),
+        ),
+      ],
+    ),
+    onSubmit: () async {
+      if (title.text.trim().isEmpty) throw Exception(tr('A title is required'));
+      final r = await app.post('git/pr', {
+        ...app.gitScope,
+        'title': title.text.trim(),
+        'body': body.text,
+        if (base.isNotEmpty) 'base': base,
+        'draft': draft,
+      });
+      url = (r as Map?)?['url'] as String?;
+    },
+  );
+  if (!ok) return;
+  app.toast(tr('Pull request created'), ToastKind.ok);
+  await app.loadGit();
+  await app.loadBranches();
+  await app.loadPr();
+  if (url != null) await launchUrl(Uri.parse(url!), mode: LaunchMode.externalApplication);
 }

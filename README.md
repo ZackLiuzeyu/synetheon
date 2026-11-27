@@ -42,6 +42,10 @@ scripts/build_macos.sh --install  # 打包并复制到 /Applications
 - 「删除工作区」删掉副本和分支；删除会话时也会一并清理。
 - 项目沙盒对独立 agent 的边界是它自己的工作区。需要项目是已有提交的 Git 仓库。
 
+## 分支、推送与 PR
+
+「改动」标签页顶部的分支菜单：切换 / 新建分支、拉取（仅快进）、推送，并显示待推送/待拉取的提交数。「创建 PR」通过 GitHub 命令行 `gh` 推送当前分支并在 GitHub 上开 PR（需先 `gh auth login`）；该分支已有 PR 时显示链接。在某个 agent 的独立工作区里则是「推送并创建 PR」：先把它的工作提交到它自己的分支，再推送、开 PR，方便在 GitHub 上审阅 agent 的工作。推送和开 PR 前都会确认。
+
 ## 内置终端
 
 「终端」标签页：在项目目录或某个 agent 的独立工作区里打开你的登录 shell（zsh 等，`claude`、`codex`、`agy` 都在 PATH 里），可同时开多个，切换标签不会断开。shell 跑在后端（`backend/dashboard/terminal.ts`，伪终端 + WebSocket），所以手机/平板远程连接时也能用；它用的是你自己的权限，不受项目沙盒限制，受访问令牌保护。
