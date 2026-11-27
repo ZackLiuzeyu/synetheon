@@ -12,7 +12,7 @@ import type { BrokerClient } from "../shared/broker-client.ts";
 import type { AgentLaunchConfig, AgentType, ApprovalMode, KnowledgeCategory, Session, Slot } from "../shared/types.ts";
 import { safeJsonParse } from "../shared/utils.ts";
 import { createSessionRecord, exportSessionData } from "../shared/session-ops.ts";
-import { callOrchestratorTool, restartBroker, missingBrokerFeatures, type ToolResult } from "../orchestrator/runtime.ts";
+import { callOrchestratorTool, restartBroker, missingBrokerFeatures, ensureSlotAlive, stopSlotProcess, type ToolResult } from "../orchestrator/runtime.ts";
 import { controlSession, broadcastToTeam } from "../orchestrator/session-control.ts";
 import { detectAgent } from "../orchestrator/launcher.ts";
 import { HUMAN_SENDER } from "../shared/constants.ts";
@@ -349,14 +349,60 @@ const handlers: Record<string, Handler> = {
   async "session/qa"(ctx, body) {
     const session = await requireSession(ctx, body);
     const enabled = body.enabled === true;
-    const wasOn = !!safeJsonParse<Record<string, unknown>>(session.config, {}).qa_mode;
+    const cfg = safeJsonParse<Record<string, unknown>>(session.config, {});
+    const wasOn = !!cfg.qa_mode;
     if (enabled === wasOn) return { message: enabled ? "Q&A mode is already on" : "Q&A mode is already off" };
-    await ctx.broker.updateSession({ id: session.id, config_patch: { qa_mode: enabled ? { since: Date.now() } : null } });
+
     const slots = (await ctx.broker.listSlots(session.id)).filter((s) => s.task_state !== "released");
-    for (const slot of slots) {
-      await ctx.broker.sendMessage({ from_id: "orchestrator", to_slot_id: slot.id, text: enabled ? QA_HOLD_TEXT : QA_RESUME_TEXT, msg_type: "system", session_id: session.id });
+
+    if (enabled) {
+      const preStates: Record<number, string> = {};
+      for (const s of slots) {
+        preStates[s.id] = (s as any).task_state ?? "idle";
+      }
+      await ctx.broker.updateSession({
+        id: session.id,
+        config_patch: { qa_mode: { since: Date.now(), pre_states: preStates } },
+      });
+
+      for (const slot of slots) {
+        const updates: Record<string, unknown> = { paused: false, paused_at: null };
+        if (slot.task_state === "approved") {
+          updates.task_state = "idle";
+        }
+        await ctx.broker.updateSlot({ id: slot.id, ...updates });
+        await ensureSlotAlive(session.id, slot.id, ctx.broker, session.project_dir);
+        await ctx.broker.sendMessage({
+          from_id: "orchestrator",
+          to_slot_id: slot.id,
+          text: QA_HOLD_TEXT,
+          msg_type: "system",
+          session_id: session.id,
+        });
+      }
+      return { message: "Q&A mode on: all agents connected and ready to answer" };
+    } else {
+      const qaConfig = cfg.qa_mode as { pre_states?: Record<string, string> } | undefined;
+      const preStates = qaConfig?.pre_states ?? {};
+      await ctx.broker.updateSession({ id: session.id, config_patch: { qa_mode: null } });
+
+      for (const slot of slots) {
+        const savedState = preStates[String(slot.id)] ?? preStates[slot.id];
+        if (savedState) {
+          await ctx.broker.updateSlot({ id: slot.id, task_state: savedState });
+        } else if (slot.task_state === "idle") {
+          await ctx.broker.updateSlot({ id: slot.id, task_state: "approved" });
+        }
+        await ctx.broker.sendMessage({
+          from_id: "orchestrator",
+          to_slot_id: slot.id,
+          text: QA_RESUME_TEXT,
+          msg_type: "system",
+          session_id: session.id,
+        });
+      }
+      return { message: "Q&A mode off: all agents resumed original states" };
     }
-    return { message: enabled ? "Q&A mode on: the team's work is on hold" : "Q&A mode off: the team resumes its work" };
   },
 
   async "session/human-gate"(ctx, body) {
@@ -463,6 +509,82 @@ const handlers: Record<string, Handler> = {
     return { message: `${slot.display_name ?? `Slot ${slot.id}`} is now ${role}` };
   },
 
+  /**
+   * Batch / Selective send back with new roles and individual feedbacks.
+   * Allows picking any subset of agents, changing their roles (e.g. to Worker),
+   * sending specific actionable instructions, and ensuring they are awake and running.
+   */
+  async "agents/batch-sendback"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const assignments = body.assignments as Array<{ slot_id: number; role?: string; feedback: string }>;
+    if (!Array.isArray(assignments) || assignments.length === 0) {
+      throw new ApiError("Please select at least one agent to send back");
+    }
+
+    const results: string[] = [];
+    for (const item of assignments) {
+      const slotId = typeof item.slot_id === "number" ? item.slot_id : parseInt(String(item.slot_id), 10);
+      const slot = await ctx.broker.getSlot(slotId);
+      if (!slot || slot.session_id !== session.id) continue;
+      if (slot.task_state === "released") throw new ApiError(`Slot ${slot.display_name ?? slot.id} is already released`);
+
+      const feedbackText = (item.feedback ?? "").trim();
+      if (!feedbackText) {
+        throw new ApiError(`Please enter instructions for ${slot.display_name ?? `slot ${slot.id}`}`);
+      }
+
+      if (item.role && item.role.trim() && item.role.trim() !== slot.role) {
+        const newRole = item.role.trim();
+        await ctx.broker.updateSlot({ id: slot.id, role: newRole, role_description: newRole });
+        await ctx.broker.sendMessage({
+          from_id: "orchestrator",
+          to_slot_id: slot.id,
+          text: `[ROLE CHANGED] Your role in this session is now "${newRole}".`,
+          msg_type: "role_assignment",
+          session_id: session.id,
+        });
+      }
+
+      await ctx.broker.submitFeedback({
+        peer_id: HUMAN_ID,
+        session_id: session.id,
+        target_slot_id: slot.id,
+        feedback: `[Human review & assignment] ${feedbackText}`,
+        actionable: true,
+      });
+
+      await ctx.broker.updateSlot({ id: slot.id, paused: false, paused_at: null });
+      await ensureSlotAlive(session.id, slot.id, ctx.broker, session.project_dir);
+      results.push(slot.display_name ?? `slot ${slot.id}`);
+    }
+
+    return {
+      ok: true,
+      message: `Sent back and reassigned ${results.length} agent(s): ${results.join(", ")}`,
+      count: results.length,
+    };
+  },
+
+  /** Bring a specific single agent online (launch its process/driver). */
+  async "agents/bring-online"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const slot = await requireSlot(ctx, session, body);
+    if (slot.task_state === "released") throw new ApiError("A released agent cannot be brought online");
+    await ctx.broker.updateSlot({ id: slot.id, status: "connected", paused: false, paused_at: null });
+    const ok = await ensureSlotAlive(session.id, slot.id, ctx.broker, session.project_dir);
+    if (!ok) throw new ApiError(`Failed to bring ${slot.display_name ?? `slot ${slot.id}`} online`);
+    return { message: `${slot.display_name ?? `slot ${slot.id}`} is now online.` };
+  },
+
+  /** Take a specific single agent offline (kill its process/driver cleanly). */
+  async "agents/take-offline"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const slot = await requireSlot(ctx, session, body);
+    await stopSlotProcess(session.id, slot.id);
+    await ctx.broker.updateSlot({ id: slot.id, status: "disconnected", paused: true, paused_at: Date.now() });
+    return { message: `${slot.display_name ?? `slot ${slot.id}`} has been taken offline.` };
+  },
+
   /** Human review verdict "send back": actionable feedback moves the agent to addressing_feedback. */
   async "agents/feedback"(ctx, body) {
     const session = await requireSession(ctx, body);
@@ -541,6 +663,8 @@ const handlers: Record<string, Handler> = {
       return { message: `Broadcast to ${delivered_to} agent(s)` };
     }
     const slot = await requireSlot(ctx, session, body);
+    // Ensure the targeted agent is alive and listening before sending
+    await ensureSlotAlive(session.id, slot.id, ctx.broker, session.project_dir);
     const result = await ctx.broker.sendMessage({ from_id: HUMAN_ID, to_slot_id: slot.id, text, msg_type: "chat", session_id: session.id });
     if (!result.ok) throw new ApiError(result.error ?? "Broker refused the message", 422);
     // "Interrupt and ask": the host running the agent stops its current turn, so the question is answered next

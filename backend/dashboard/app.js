@@ -1477,24 +1477,8 @@ const NOT_A_QUESTION = new Set(["system", "control", "rename", "role_assignment"
 
 /** Agents that got a message from you or a teammate after their own last message. */
 function awaitingReply() {
-  const lastIn = new Map(), lastOut = new Map();
-  for (const m of state.messages) {
-    const t = Date.parse(m.sent_at);
-    if (m.from_slot_id != null) lastOut.set(m.from_slot_id, Math.max(lastOut.get(m.from_slot_id) ?? 0, t));
-    const fromPerson = m.from_id === "human";
-    const fromTeammate = m.from_slot_id != null && m.from_slot_id !== m.to_slot_id;
-    if (m.to_slot_id != null && (fromPerson || fromTeammate) && !NOT_A_QUESTION.has(m.msg_type)) {
-      lastIn.set(m.to_slot_id, Math.max(lastIn.get(m.to_slot_id) ?? 0, t));
-    }
-  }
-  const out = [];
-  for (const [slotId, t] of lastIn) {
-    const slot = slotById(slotId);
-    if (!slot || slot.task_state === "released" || isPaused(slot) || slot.status !== "connected" && !(state.managedSlots ?? []).includes(slot.id)) continue;
-    if ((lastOut.get(slotId) ?? 0) >= t || Date.now() - t > AWAIT_REPLY_MS) continue;
-    out.push({ slot, l: { busy: true, phase: "waiting", text: "", tool: null, since: t, awaiting: true } });
-  }
-  return out;
+  // Only show live indicator when backend activity tracker actually detects active thinking/tools
+  return [];
 }
 
 /** Fast poll while the chat is open and someone is working (state pushes cover the rest). */
@@ -1719,9 +1703,14 @@ function renderAgents() {
     const reviewable = slot.task_state === "approved" || slot.task_state === "done_pending_review";
     const id = slot.id;
     const tokens = usageLine(slot);
+    const isOnline = slot.status === "connected";
+    const onlineBtn = isOnline
+      ? `<button class="btn small warn" data-agent="take-offline" data-slot="${id}" title="${tr("Take offline")}">${tr("Take offline")}</button>`
+      : `<button class="btn small success" data-agent="bring-online" data-slot="${id}" title="${tr("Bring online")}">${tr("Bring online")}</button>`;
     const actions = released || archived
       ? `<button class="btn small danger" data-agent="remove" data-slot="${id}" ${archived ? "disabled" : ""}>${tr(released ? "Delete" : "Remove")}</button>`
-      : `<button class="btn small primary" data-agent="message" data-slot="${id}">${tr("Message")}</button>
+      : `${onlineBtn}
+        <button class="btn small primary" data-agent="message" data-slot="${id}">${tr("Message")}</button>
         ${paused ? `<button class="btn small success" data-agent="resume" data-slot="${id}">${tr("Resume")}</button>` : `<button class="btn small warn" data-agent="pause" data-slot="${id}">${tr("Pause")}</button>`}
         <button class="btn small" data-agent="settings" data-slot="${id}">${tr("Settings")}</button>
         <button class="btn small" data-agent="activity" data-slot="${id}">${tr("Activity")}</button>
@@ -1792,6 +1781,9 @@ $("rpanel-team").addEventListener("click", (e) => {
       { label: "Show activity", onClick: () => agentAction("activity", slot) },
       { label: "Change role", disabled: released, onClick: () => agentAction("role", slot) },
       { label: "Rename", disabled: released, onClick: () => agentAction("rename", slot) },
+      slot.status === "connected"
+        ? { label: "Take offline", disabled: released, onClick: () => agentAction("take-offline", slot) }
+        : { label: "Bring online", disabled: released, onClick: () => agentAction("bring-online", slot) },
       { label: "Send back for revision", disabled: released, onClick: () => agentAction("sendback", slot) },
       { sep: true },
       { label: "Release", disabled: released, onClick: () => agentAction("release", slot) },
@@ -1827,6 +1819,16 @@ async function agentAction(kind, slot, btn) {
       refreshAgentSelects();
       $("composer-text").focus();
       return;
+    case "bring-online":
+      return run(btn, "Bring online", async () => {
+        const r = await api("agents/bring-online", { session_id: sid, slot_id: slot.id });
+        toast(tr(r?.message ?? "Agent brought online"), "ok");
+      });
+    case "take-offline":
+      return run(btn, "Take offline", async () => {
+        const r = await api("agents/take-offline", { session_id: sid, slot_id: slot.id });
+        toast(tr(r?.message ?? "Agent taken offline"), "ok");
+      });
     case "pause":
       return run(btn, "Pause", () => api("agents/control", { session_id: sid, slot_id: slot.id, action: "pause" }));
     case "resume":
@@ -3017,19 +3019,139 @@ function roleModal(sid, slot) {
 }
 
 function sendBackModal(sid, slotId) {
-  const isReviewer = (s) => /qa|review|test|lead/i.test(s.role ?? "");
   const candidates = liveSlots();
-  const preferred = slotId ?? (candidates.find((s) => !isReviewer(s))?.id ?? candidates[0]?.id ?? null);
+  if (!candidates.length) return;
+  const isReviewer = (s) => /qa|review|test|lead/i.test(s.role ?? "");
+
+  const defaultSelected = new Set(
+    slotId != null
+      ? [slotId]
+      : (candidates.filter((s) => !isReviewer(s)).map((s) => s.id).length > 0
+          ? candidates.filter((s) => !isReviewer(s)).map((s) => s.id)
+          : [candidates[0].id])
+  );
+
+  const rolePresets = [
+    { label: tr("Keep current role"), value: "" },
+    { label: "Worker (主力编写/开发)", value: "Worker" },
+    { label: "Code Reviewer (代码与科学审查)", value: "Code Reviewer" },
+    { label: "Reviewer (审稿专家)", value: "Reviewer" },
+    { label: "QA Engineer (质检验证)", value: "QA Engineer" },
+  ];
+
+  const agentItemsHtml = candidates.map((slot) => {
+    const isChecked = defaultSelected.has(slot.id);
+    const optionsHtml = rolePresets.map((p) => {
+      const selected = p.value === slot.role ? "selected" : "";
+      return `<option value="${esc(p.value)}" ${selected}>${esc(p.label)}</option>`;
+    }).join("");
+
+    return `
+      <div class="sendback-agent-card ${isChecked ? "selected" : ""}" data-card-slot="${slot.id}" style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px;background:var(--surface-sunken);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label class="checkbox" style="font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+            <input type="checkbox" name="slot_select_${slot.id}" value="${slot.id}" ${isChecked ? "checked" : ""}>
+            <span style="font-size:14px;">${esc(slotName(slot))}</span>
+            <span class="muted" style="font-weight:400;font-size:12px;">(${esc(slot.role ?? tr("no role"))} · ${esc(agentTypeLabel(slot))})</span>
+          </label>
+          <div>${taskBadge(slot.task_state ?? "idle")}</div>
+        </div>
+        <div class="sendback-details" style="${isChecked ? "display:block;" : "display:none;"}margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);">
+          <div style="display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center;margin-bottom:8px;">
+            <label style="font-size:12px;color:var(--text-dim);">${tr("Role")}</label>
+            <div style="display:flex;gap:6px;">
+              <select name="role_${slot.id}" style="flex:1;">
+                ${optionsHtml}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px;">${tr("Task instructions / Feedback")}</label>
+            <textarea name="feedback_${slot.id}" rows="3" style="width:100%;font-size:13px;resize:vertical;" placeholder="${tr("What should this agent do? (e.g. Focus on revising innovation points...)")}"></textarea>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
   openModal({
-    title: "Send back for revision", sub: sessionSub(sid), submitLabel: "Send back", danger: true,
-    body: `<div class="form-grid">
-      <label>Worker</label><select name="slot">${agentOptions(preferred)}</select>
-      <label>Feedback</label><textarea name="feedback" rows="6" autofocus placeholder="What must change before you approve?"></textarea>
-    </div><div class="field-hint" style="margin-top:8px">${tr("Delivered as actionable feedback from you; the agent moves to <b>addressing feedback</b> and the review loop runs again.")}</div>`,
+    title: "Send back for revision",
+    sub: sessionSub(sid),
+    submitLabel: "Send back selected",
+    danger: true,
+    wide: true,
+    body: `
+      <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-size:13px;color:var(--text-dim);">${tr("Select agents to send back, update their roles, and assign new tasks:")}</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn small" data-btn-select-all>${tr("Select all")}</button>
+          <button type="button" class="btn small" data-btn-select-workers>${tr("Workers only")}</button>
+          <button type="button" class="btn small" data-btn-select-none>${tr("Clear")}</button>
+        </div>
+      </div>
+      <div class="sendback-list" style="max-height:420px;overflow-y:auto;padding-right:4px;">
+        ${agentItemsHtml}
+      </div>
+      <div class="field-hint" style="margin-top:10px;">
+        ${tr("Unselected agents remain unchanged. Selected agents are moved to <b>addressing feedback</b> and immediately awakened.")}
+      </div>
+    `,
+    setup: (form) => {
+      form.querySelectorAll("input[type=checkbox][name^=slot_select_]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const slotId = chk.value;
+          const card = form.querySelector(`[data-card-slot="${slotId}"]`);
+          const details = card?.querySelector(".sendback-details");
+          if (details) details.style.display = chk.checked ? "block" : "none";
+          if (card) card.classList.toggle("selected", chk.checked);
+        });
+      });
+
+      form.querySelector("[data-btn-select-all]")?.addEventListener("click", () => {
+        form.querySelectorAll("input[type=checkbox][name^=slot_select_]").forEach((chk) => {
+          chk.checked = true;
+          chk.dispatchEvent(new Event("change"));
+        });
+      });
+      form.querySelector("[data-btn-select-none]")?.addEventListener("click", () => {
+        form.querySelectorAll("input[type=checkbox][name^=slot_select_]").forEach((chk) => {
+          chk.checked = false;
+          chk.dispatchEvent(new Event("change"));
+        });
+      });
+      form.querySelector("[data-btn-select-workers]")?.addEventListener("click", () => {
+        candidates.forEach((slot) => {
+          const chk = form.querySelector(`input[name="slot_select_${slot.id}"]`);
+          if (chk) {
+            chk.checked = !isReviewer(slot);
+            chk.dispatchEvent(new Event("change"));
+          }
+        });
+      });
+    },
     onSubmit: async (form) => {
-      const feedback = form.feedback.value.trim();
-      if (!feedback) throw new Error("Write the feedback first");
-      const r = await api("agents/feedback", { session_id: sid, slot_id: parseInt(form.slot.value, 10), feedback });
+      const selectedBoxes = form.querySelectorAll("input[type=checkbox][name^=slot_select_]:checked");
+      if (selectedBoxes.length === 0) {
+        throw new Error(tr("Please select at least one agent to send back"));
+      }
+
+      const assignments = [];
+      for (const chk of selectedBoxes) {
+        const slotId = parseInt(chk.value, 10);
+        const slot = candidates.find((s) => s.id === slotId);
+        const roleVal = form[`role_${slotId}`]?.value?.trim();
+        const feedbackVal = form[`feedback_${slotId}`]?.value?.trim();
+        if (!feedbackVal) {
+          throw new Error(tr("Please write instructions for {name}", { name: slotName(slot) }));
+        }
+        assignments.push({
+          slot_id: slotId,
+          role: roleVal || undefined,
+          feedback: feedbackVal,
+        });
+      }
+
+      const r = await api("agents/batch-sendback", { session_id: sid, assignments });
       toast(tr(r?.message ?? "Sent back"), "ok");
     },
   });

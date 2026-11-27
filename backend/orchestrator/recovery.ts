@@ -163,13 +163,31 @@ export async function respawnAgent(
   // Build team context
   const teamContext = await buildTeamContext(sessionId, slotId, brokerClient);
 
+  // Get undelivered messages for this slot
+  let unreadSection = "";
+  try {
+    const undelivered = await brokerClient.peekUndelivered(slotId);
+    const unreadMessages = undelivered.messages ?? [];
+    if (unreadMessages.length > 0) {
+      unreadSection = [
+        "═════════════════════════════════════════════════════════════════",
+        "CRITICAL: YOU HAVE UNRESOLVED PENDING INSTRUCTIONS FROM HUMAN/TEAM:",
+        ...unreadMessages.map((m) => `[${m.msg_type.toUpperCase()}] From ${m.from_id === "human" ? "Human Reviewer" : (m.from_slot_id ? `Slot #${m.from_slot_id}` : m.from_id)}:\n${m.text}`),
+        "═════════════════════════════════════════════════════════════════",
+        "You MUST address these instructions immediately as your primary goal.",
+      ].join("\n\n");
+    }
+  } catch { /* ok */ }
+
   // Build handoff task prompt
   const handoffTask = [
-    `You are being restarted after a crash. Here is your context:`,
+    `You are being started/restarted. Here is your context:`,
     "",
     `Role: ${slot.role ?? "unassigned"}`,
     slot.role_description ? `Role description: ${slot.role_description}` : "",
     snapshot.last_summary ? `Last known status: ${snapshot.last_summary}` : "",
+    "",
+    unreadSection,
     "",
     teamContext,
     "",

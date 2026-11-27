@@ -140,8 +140,9 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
   if (!state) {
     const recorder = new ActivityRecorder(sessionId, slotId, brokerClient);
     const live = new LiveTracker(sessionId, slotId, brokerClient);
+    const tools = new Map<string, { name: string; title: string }>();
     monitorProcess(result.process, slotId, sessionId, brokerClient, handleEvent, (event) => {
-      recorder.push(...geminiActivity(event));
+      recorder.push(...geminiActivity(event, tools));
       live.gemini(event as Record<string, any>);
     });
     result.process.exited.then(() => { live.dispose(); return recorder.flush(); });
@@ -2371,3 +2372,60 @@ export function shutdownRuntime(): void {
     stopSession(sessionId);
   }
 }
+
+/** Stop a single slot's running process or driver. */
+export async function stopSlotProcess(sessionId: string, slotId: number): Promise<void> {
+  const driverState = activeDrivers.delete(sessionId, slotId);
+  if (driverState) {
+    await closeDriver(driverState).catch(() => {});
+  }
+  const procs = activeProcesses.get(sessionId);
+  const proc = procs?.get(slotId);
+  if (proc) {
+    procs.delete(slotId);
+    try { proc.kill("SIGTERM"); } catch { /* best effort */ }
+  }
+}
+
+/** Ensure a specific slot has an active driver/process running, respawning it if it completed or crashed. */
+export async function ensureSlotAlive(
+  sessionId: string,
+  slotId: number,
+  brokerClient: BrokerClient,
+  projectDir?: string,
+): Promise<boolean> {
+  let resolvedDir = projectDir ?? activeSessions.get(sessionId)?.projectDir;
+  if (!resolvedDir) {
+    const session = await brokerClient.getSession(sessionId);
+    if (session?.project_dir) {
+      resolvedDir = session.project_dir;
+      activeSessions.set(sessionId, { projectDir: session.project_dir });
+    }
+  }
+  if (!resolvedDir) return false;
+
+  const slot = await brokerClient.getSlot(slotId);
+  if (!slot || slot.task_state === 'released') return false;
+
+  const isLive = activeDrivers.isLive(sessionId, slotId) ||
+    activeProcesses.get(sessionId)?.has(slotId) === true;
+  if (isLive) return true;
+
+  try {
+    const result = await respawnGuard.run(slotId, async () => {
+      const { respawnAgent } = await import('./recovery.ts');
+      const launched = await respawnAgent(sessionId, slotId, brokerClient, resolvedDir!);
+      trackLaunch(sessionId, slotId, launched, brokerClient);
+      return launched;
+    });
+    if (result) {
+      await brokerClient.updateSlot({ id: slotId, status: 'connected', paused: false, paused_at: null });
+      log(LOG_PREFIX, `ensureSlotAlive: respawned slot ${slotId} (PID ${result.pid})`);
+      return true;
+    }
+  } catch (err) {
+    log(LOG_PREFIX, `ensureSlotAlive failed for slot ${slotId}: ${err}`);
+  }
+  return false;
+}
+

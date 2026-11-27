@@ -735,3 +735,7 @@ html.has-bg.bg-blur .topbar, html.has-bg.bg-blur .pane { backdrop-filter: blur(1
 .provider-info { flex: 1; min-width: 0; }
 .provider-info .mono { font-size: 11.5px; margin-left: 6px; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .team-agent > .team-agent-row:first-child { grid-template-columns: 1fr 1fr; } }
+
+/* --- Selective sendback cards --- */
+.sendback-agent-card { transition: border-color 0.2s, background-color 0.2s; }
+.sendback-agent-card.selected { border-color: var(--accent) !important; background: var(--surface) !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); }

@@ -11,7 +11,7 @@
 
 import type { BrokerClient } from "../shared/broker-client.ts";
 import type { LiveActivity } from "../shared/types.ts";
-import { describeTool } from "./activity.ts";
+import { describeTool, geminiToolName } from "./activity.ts";
 
 const PUBLISH_EVERY_MS = 700;
 /** Re-sent while busy so a host that died stops showing as busy */
@@ -99,6 +99,43 @@ export class LiveTracker {
   // --- Gemini stream-json ---
 
   gemini(event: Record<string, any>): void {
+    // 1. Antigravity CLI (agy)
+    if (event.event) {
+      switch (event.event) {
+        case "init":
+          this.setBusy(true);
+          this.phase("waiting", "");
+          return;
+        case "step_update": {
+          const su = event.step_update ?? {};
+          if (su.step_type === "tool") {
+            if (su.state === "ACTIVE") {
+              const rawTool = String(su.tool_name ?? su.tool_info?.name ?? "tool");
+              const params = (su.tool_info?.parameters ?? su.parameters ?? {}) as Record<string, unknown>;
+              this.phase("tool", "", describeTool(geminiToolName(rawTool), params));
+            } else if (su.state === "DONE") {
+              this.phase("waiting", "");
+            }
+            return;
+          }
+          if (su.step_type === "agent_response") {
+            if (su.text_delta && typeof su.text_delta === "string") {
+              this.append(su.text_delta, "writing");
+            } else if (this.live.phase !== "writing") {
+              this.phase("thinking", "");
+            }
+            return;
+          }
+          return;
+        }
+        case "result":
+          this.setBusy(false);
+          return;
+      }
+      return;
+    }
+
+    // 2. Legacy Gemini CLI
     switch (event.type) {
       case "init": this.setBusy(true); this.phase("waiting", ""); return;
       case "message":

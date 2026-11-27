@@ -34,19 +34,30 @@ function str(v: unknown, max = 400): string {
 
 /** A one-line description of a tool call: "Edit src/a.ts", "$ npm test", "Grep "foo" in src". */
 export function describeTool(name: string, input: Record<string, unknown> = {}): string {
-  const file = (input.file_path ?? input.path ?? input.notebook_path) as string | undefined;
+  if (name === "call_mcp_tool") {
+    const srv = String(input.ServerName ?? input.server ?? "");
+    const tool = String(input.ToolName ?? input.tool ?? "");
+    if (/multiagents(-peer)?/.test(srv)) return `Team: ${tool}`;
+    return srv ? `${srv} · ${tool}` : tool || "MCP Tool";
+  }
+  const file = (input.file_path ?? input.path ?? input.notebook_path ?? input.TargetFile ?? input.AbsolutePath ?? input.DirectoryPath) as string | undefined;
+  const cmd = (input.command ?? input.CommandLine) as string | undefined;
+  const pattern = (input.pattern ?? input.Query) as string | undefined;
+  const searchPath = (input.path ?? input.SearchPath) as string | undefined;
+  const url = (input.url ?? input.Url) as string | undefined;
+  const query = (input.query ?? input.Query) as string | undefined;
   switch (name) {
     case "Read": return `Read ${file ?? ""}`.trim();
     case "Write": return `Write ${file ?? ""}`.trim();
     case "Edit":
     case "MultiEdit": return `Edit ${file ?? ""}`.trim();
     case "NotebookEdit": return `Edit notebook ${file ?? ""}`.trim();
-    case "Bash": return `$ ${str(input.command, 300)}`;
-    case "Grep": return `Grep "${str(input.pattern, 80)}"${input.path ? ` in ${str(input.path, 120)}` : ""}`;
-    case "Glob": return `Glob ${str(input.pattern, 120)}`;
+    case "Bash": return `$ ${str(cmd, 300)}`;
+    case "Grep": return `Grep "${str(pattern, 80)}"${searchPath ? ` in ${str(searchPath, 120)}` : ""}`;
+    case "Glob": return `Glob ${str(pattern, 120)}`;
     case "LS": return `List ${file ?? ""}`.trim();
-    case "WebFetch": return `Fetch ${str(input.url, 200)}`;
-    case "WebSearch": return `Search "${str(input.query, 120)}"`;
+    case "WebFetch": return `Fetch ${str(url, 200)}`;
+    case "WebSearch": return `Search "${str(query, 120)}"`;
     case "Task":
     case "Agent": return `Subagent: ${str(input.description ?? input.prompt, 120)}`;
     case "TodoWrite": return "Update the todo list";
@@ -161,8 +172,83 @@ function verb(kind: string | undefined): string {
   return kind === "add" ? "Created" : kind === "delete" ? "Deleted" : "Edited";
 }
 
-/** Gemini CLI stream-json (`--output-format stream-json`) → timeline entries. */
-export function geminiActivity(event: Record<string, any>): ActivityItem[] {
+/** Helper to detect if an Antigravity tool targets the team protocol */
+function isAgyTeamTool(toolName: string, params: Record<string, unknown>): boolean {
+  if (toolName === "call_mcp_tool") {
+    const srv = String(params.ServerName ?? params.server ?? "");
+    return /multiagents(-peer)?/.test(srv);
+  }
+  return /multiagents/.test(toolName);
+}
+
+/** Gemini CLI & Antigravity CLI stream-json (`--output-format stream-json`) → timeline entries. */
+export function geminiActivity(event: Record<string, any>, tools = new Map<string, { name: string; title: string }>()): ActivityItem[] {
+  // 1. Antigravity CLI (agy --output-format stream-json)
+  if (event.event) {
+    switch (event.event) {
+      case "init": {
+        const model = event.init?.model ?? event.model ?? "antigravity";
+        return [{ kind: "status", title: `Session started · ${model}`, data: { model, cwd: event.init?.cwd } }];
+      }
+      case "step_update": {
+        const su = event.step_update ?? {};
+        if (su.step_type === "tool") {
+          const rawTool = String(su.tool_name ?? su.tool_info?.name ?? "tool");
+          const params = (su.tool_info?.parameters ?? su.parameters ?? {}) as Record<string, unknown>;
+          const mappedName = geminiToolName(rawTool);
+          const toolId = String(su.step_index ?? rawTool);
+          const isTeam = isAgyTeamTool(rawTool, params);
+
+          if (su.state === "ACTIVE") {
+            const title = describeTool(mappedName, params);
+            tools.set(toolId, { name: rawTool, title });
+            return [{
+              kind: "tool_call",
+              title,
+              data: { tool: rawTool, input: params, step_index: su.step_index, team: isTeam },
+            }];
+          } else if (su.state === "DONE") {
+            const remembered = tools.get(toolId);
+            tools.delete(toolId);
+            const title = remembered?.title ?? describeTool(mappedName, params);
+            const isError = su.is_error === true || /error/i.test(su.status ?? "");
+            const output = su.tool_info?.output ?? su.output ?? su.error?.message;
+            return [{
+              kind: "tool_result",
+              title: `${isError ? "Failed" : "Result"}${title ? ` · ${title}` : ""}`,
+              detail: contentText(output),
+              data: { step_index: su.step_index, tool: rawTool, is_error: isError, team: isTeam, duration_seconds: su.duration_seconds },
+            }];
+          }
+          return [];
+        }
+
+        if (su.step_type === "agent_response") {
+          if (su.state === "DONE") {
+            const text = contentText(su.text_delta ?? su.response ?? su.content);
+            if (text && text.trim()) {
+              return [{ kind: "text", title: "Reply", detail: text }];
+            }
+          }
+          return [];
+        }
+        return [];
+      }
+      case "result": {
+        const res = event.result ?? {};
+        const status = res.status ?? "finished";
+        return [{
+          kind: "turn_end",
+          title: `Turn ${status}`,
+          data: { usage: res.usage, duration_seconds: res.duration_seconds, num_turns: res.num_turns },
+        }];
+      }
+      default:
+        return [];
+    }
+  }
+
+  // 2. Legacy Gemini CLI stream-json
   switch (event.type) {
     case "init":
       return [{ kind: "status", title: `Session started · ${event.model ?? "default model"}`, data: { model: event.model } }];
@@ -181,9 +267,31 @@ export function geminiActivity(event: Record<string, any>): ActivityItem[] {
   }
 }
 
-/** Gemini's built-in tool names, mapped to the Claude names describeTool knows. */
-function geminiToolName(name: string): string {
-  const map: Record<string, string> = { read_file: "Read", write_file: "Write", replace: "Edit", run_shell_command: "Bash", search_file_content: "Grep", glob: "Glob", list_directory: "LS", web_fetch: "WebFetch", google_web_search: "WebSearch" };
+/** Gemini's and Antigravity's built-in tool names, mapped to the Claude names describeTool knows. */
+export function geminiToolName(name: string): string {
+  const map: Record<string, string> = {
+    // Old Gemini CLI
+    read_file: "Read",
+    write_file: "Write",
+    replace: "Edit",
+    run_shell_command: "Bash",
+    search_file_content: "Grep",
+    glob: "Glob",
+    list_directory: "LS",
+    web_fetch: "WebFetch",
+    google_web_search: "WebSearch",
+    // Antigravity CLI (agy)
+    run_command: "Bash",
+    view_file: "Read",
+    write_to_file: "Write",
+    replace_file_content: "Edit",
+    multi_replace_file_content: "Edit",
+    grep_search: "Grep",
+    list_dir: "LS",
+    read_url_content: "WebFetch",
+    search_web: "WebSearch",
+    call_mcp_tool: "call_mcp_tool",
+  };
   return map[name] ?? name;
 }
 

@@ -78,3 +78,47 @@ describe("limitVerdict", () => {
     expect(limitVerdict(a, [a, b], {})).toBeNull();
   });
 });
+
+describe("geminiActivity with Antigravity CLI", () => {
+  test("handles agy stream-json init, tools, responses and results", () => {
+    const tools = new Map();
+    // 1. init
+    const [init] = geminiActivity({ event: "init", init: { model: "gemini-3.8-flash" } }, tools);
+    expect(init).toMatchObject({ kind: "status", title: "Session started · gemini-3.8-flash" });
+
+    // 2. tool call (ACTIVE)
+    const [call] = geminiActivity({
+      event: "step_update",
+      step_update: { step_index: 2, state: "ACTIVE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", parameters: { CommandLine: "echo test" } } },
+    }, tools);
+    expect(call).toMatchObject({ kind: "tool_call", title: "$ echo test" });
+
+    // 3. tool result (DONE)
+    const [res] = geminiActivity({
+      event: "step_update",
+      step_update: { step_index: 2, state: "DONE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", parameters: { CommandLine: "echo test" }, output: "test\n" } },
+    }, tools);
+    expect(res).toMatchObject({ kind: "tool_result", title: "Result · $ echo test", detail: "test\n" });
+
+    // 4. MCP team tool
+    const [mcpCall] = geminiActivity({
+      event: "step_update",
+      step_update: { step_index: 4, state: "ACTIVE", step_type: "tool", tool_name: "call_mcp_tool", tool_info: { name: "call_mcp_tool", parameters: { ServerName: "multiagents-peer", ToolName: "set_summary", Arguments: { summary: "done" } } } },
+    }, tools);
+    expect(mcpCall).toMatchObject({ kind: "tool_call", title: "Team: set_summary" });
+
+    // 5. response
+    const [reply] = geminiActivity({
+      event: "step_update",
+      step_update: { step_index: 5, state: "DONE", step_type: "agent_response", text_delta: "Hello from Gemini" },
+    }, tools);
+    expect(reply).toMatchObject({ kind: "text", title: "Reply", detail: "Hello from Gemini" });
+
+    // 6. turn end result
+    const [end] = geminiActivity({
+      event: "result",
+      result: { status: "SUCCESS", usage: { input_tokens: 100, output_tokens: 50 } },
+    }, tools);
+    expect(end).toMatchObject({ kind: "turn_end", title: "Turn SUCCESS" });
+  });
+});

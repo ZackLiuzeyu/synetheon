@@ -231,13 +231,14 @@ export async function processEvent(
         if (delta > 0) await brokerClient.updateSlot({ id: slotId, cost_usd: delta }).catch(() => {});
       }
 
-      // Gemini stream-json: one run's totals in `stats`
-      if (parsed.stats && !parsed.usage) {
-        const st = parsed.stats;
+      // Gemini stream-json & Antigravity (agy): totals in `stats` or `result.usage`
+      const agyUsage = parsed.event === "result" ? parsed.result?.usage : (parsed.result?.usage ?? (parsed.stats && !parsed.usage ? parsed.stats : undefined));
+      if (agyUsage) {
+        const st = agyUsage;
         await updateTokenUsage(slotId, {
           input: st.input_tokens ?? st.prompt_tokens ?? 0,
           output: st.output_tokens ?? st.candidates_tokens ?? 0,
-          cacheRead: st.cached ?? st.cached_tokens ?? 0,
+          cacheRead: st.cache_read_tokens ?? st.cached ?? st.cached_tokens ?? 0,
         }, brokerClient, "per_turn");
       }
 
@@ -423,11 +424,11 @@ async function handleExit(
     taskState = slot?.task_state;
   } catch { /* ok */ }
 
-  // An agent whose work completed normally (code 0) in "approved" state remains connected
-  // in standby awaiting human review or release — it must not drop offline while the session is active.
-  const isStandbyApproved = exitCode === 0 && taskState === "approved";
+  // An agent whose work completed normally (code 0) remains connected in standby
+  // awaiting human review, teammate review or release — it must not drop offline while the session is active.
+  const isStandby = exitCode === 0 && (taskState === "approved" || taskState === "done_pending_review" || taskState === "idle" || taskState === "addressing_feedback");
 
-  if (!isStandbyApproved) {
+  if (!isStandby) {
     // Update slot status to disconnected
     try {
       await brokerClient.updateSlot({
@@ -438,7 +439,7 @@ async function handleExit(
       log(LOG_PREFIX, `Failed to update slot ${slotId} on exit: ${err}`);
     }
   } else {
-    log(LOG_PREFIX, `Slot ${slotId} completed (exit 0) with task_state="approved" — keeping slot online (standby for review/release)`);
+    log(LOG_PREFIX, `Slot ${slotId} completed (exit 0) with task_state="${taskState}" — keeping slot online (standby for review/release)`);
   }
 
   if (exitCode === 0) {
