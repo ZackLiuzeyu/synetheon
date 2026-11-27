@@ -24,6 +24,7 @@ import { CodexDriver } from "./codex-driver.ts";
 import { parseApprovalMode } from "./activity.ts";
 import { claudeModeFor, codexPolicyFor, claudeSandboxSettings, confineCommand, confineEnabled } from "./confinement.ts";
 import { createWorkspace, agentDir, workspaceBriefing } from "./workspace.ts";
+import { sessionSkills, installSkill, skillsBriefing } from "../shared/skills.ts";
 import * as path from "node:path";
 import * as fs from "node:fs";
 
@@ -831,6 +832,13 @@ export async function launchAgent(
     initialTask = `${workspaceBriefing(ws)}\n\n${initialTask}`;
   }
 
+  // The session's skills: a copy in the agent's folder, and the agent is told to work by them
+  const skills = sessionSkills(await brokerClient.getSession(sessionId).catch(() => null));
+  for (const name of skills) {
+    try { installSkill(projectDir, name); } catch (err) { log(LOG_PREFIX, `Skill ${name} not installed: ${err}`); }
+  }
+  if (skills.length) initialTask = `${skillsBriefing(skills)}\n\n${initialTask}`;
+
   if (config.file_ownership && config.file_ownership.length > 0) {
     await brokerClient.assignOwnership({
       session_id: sessionId,
@@ -910,6 +918,11 @@ export async function relaunchIntoSlot(
   // An isolated agent returns to its own workspace
   projectDir = agentDir(slot, projectDir);
   await ensureMcpConfigs(projectDir, sessionId, slot.agent_type);
+  const skills = sessionSkills(await brokerClient.getSession(sessionId).catch(() => null));
+  for (const name of skills) {
+    try { installSkill(projectDir, name); } catch (err) { log(LOG_PREFIX, `Skill ${name} not installed: ${err}`); }
+  }
+  if (skills.length) handoffTask = `${skillsBriefing(skills)}\n\n${handoffTask}`;
 
   const identity: AgentIdentity = {
     sessionId,

@@ -19,6 +19,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Slot } from "../shared/types.ts";
 import { safeJsonParse } from "../shared/utils.ts";
+import { installedSkillPaths } from "../shared/skills.ts";
 
 export interface Workspace {
   /** The agent's working directory: the project's place inside the checkout */
@@ -34,7 +35,7 @@ export interface Workspace {
 }
 
 /** Files the orchestrator writes into an agent's folder; never part of the work */
-export const GENERATED = [".multiagents", ".mcp.json", ".agents/mcp_config.json"];
+export const GENERATED = [".multiagents", ".mcp.json", ".agents/mcp_config.json", ...installedSkillPaths()];
 
 export function workspaceOf(slot: Pick<Slot, "context_snapshot"> | null | undefined): Workspace | null {
   const ws = safeJsonParse<Record<string, unknown>>(slot?.context_snapshot ?? "{}", {}).workspace as Workspace | undefined;

@@ -28,6 +28,17 @@ scripts/build_macos.sh --install  # 打包并复制到 /Applications
 
 开发调试：`cd app && flutter run -d macos`（调试版会自动找到上级目录的 `backend/`）。
 
+## 医学论文技能（medical-paper）
+
+为写医学论文打造的一整套能力，位于 `backend/skills/medical-paper/`：
+
+- **文献核查工具（所有 agent 都能用）**：`verify_reference` 核查单条文献、`check_references` 批量核查整份参考文献、`search_literature` 在 PubMed 检索真实文献。数据来自 Crossref 和 PubMed：报告「已核实 / 信息不符（标题、第一作者、年份、期刊哪里不对）/ 未能确认 / 查无此文（可能是编造的）/ 已撤稿」。宁可「未能确认」也不误判为「已核实」。
+- **技能本身**：`SKILL.md`（硬性规则：不凭记忆引用、定稿前全量核查、引用须支持对应句子、不编造数据、遵循报告规范、结论匹配研究设计、科学判断交给人）+ 参考文件（报告规范 CONSORT/STROBE/PRISMA/STARD/TRIPOD/CARE/ARRIVE…、IMRaD 各部分写法、统计报告、引用格式 Vancouver/AMA/GB/T 7714、中英文学术写作与声明、投稿与修回）+ 回复信、投稿信模板。新建团队时勾选后，会装进项目的 `.claude/skills/`（Claude 自动识别），所有 agent 开工前都会先读它。
+- **研究模板**：新建团队里一键选择「医学论文写作 / 审稿意见修回 / 系统综述·Meta 分析 / 开题报告·基金申请」，自动配好主笔、文献核查、方法学与统计审稿、主编等角色、任务、计划和流程。
+- **参考文献核查面板**：在预览里打开稿件（.docx/.md/.txt）点「核查参考文献」，或在会话菜单里粘贴列表，逐条给出结果和真实记录的链接，可复制报告。
+
+注意：核查时会把参考文献的文字发给 Crossref 和 PubMed（公开数据库）进行查询。
+
 ## 改动与通知
 
 - **「改动」标签页**：列出 agent 对项目做的所有改动（对比上次 git 提交），逐个文件看差异；可勾选后一键提交，或放弃改动（恢复到上次提交、删除新文件）。项目还不是 git 仓库时可一键初始化。后端自己的 `.multiagents/` 记录文件不会出现、也不会被提交。

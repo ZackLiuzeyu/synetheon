@@ -14,6 +14,7 @@ import 'chat.dart';
 import 'dialogs.dart';
 import 'files.dart';
 import 'panels.dart';
+import 'refs.dart';
 import 'terminal.dart';
 import 'widgets.dart';
 
@@ -441,6 +442,7 @@ List<PopupMenuEntry<VoidCallback>> sessionMenuItems(BuildContext context, AppCon
     }),
     const PopupMenuDivider(),
     item('Export JSON', () => launchUrl(app.api!.url('/api/session/export', {'session_id': sid}), mode: LaunchMode.externalApplication)),
+    item('Check references…', () => checkReferencesDialog(context, app)),
     item('API providers…', () => providersDialog(context, app)),
     item('Archive', () async {
       if (await confirmDialog(

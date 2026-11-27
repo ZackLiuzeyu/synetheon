@@ -17,6 +17,9 @@ import { controlSession, broadcastToTeam } from "../orchestrator/session-control
 import { detectAgent } from "../orchestrator/launcher.ts";
 import { HUMAN_SENDER } from "../shared/constants.ts";
 import { workspaceOf, mergeWorkspace, removeWorkspace } from "../orchestrator/workspace.ts";
+import { listSkills } from "../shared/skills.ts";
+import { extractReferences, checkReferenceList } from "../shared/literature.ts";
+import { projectRoot, resolveInRoot, docxToHtml } from "./files.ts";
 import { loadProviders, getProvider, saveProvider, deleteProvider, maskProvider, fetchProviderModels, normalizeBaseUrl, type ApiProvider } from "../shared/providers.ts";
 
 /** Sender id of everything a person does from the browser. */
@@ -239,6 +242,37 @@ const handlers: Record<string, Handler> = {
     return { message: "Broker restarted" };
   },
 
+  /**
+   * Check the references of a project document (path: .docx, .md, .txt…) or of
+   * pasted text against Crossref and PubMed.
+   */
+  async "refs/check"(ctx, body) {
+    let text = typeof body.text === "string" ? body.text : "";
+    if (!text && typeof body.path === "string" && body.path.trim()) {
+      const root = await projectRoot(ctx.broker, str(body, "session_id"));
+      const abs = resolveInRoot(root, body.path.trim());
+      const fs = await import("node:fs");
+      const st = fs.statSync(abs);
+      if (!st.isFile()) throw new ApiError(`${body.path} is not a file`);
+      if (st.size > 20_000_000) throw new ApiError("The file is too large");
+      text = /\.docx$/i.test(abs)
+        ? docxToHtml(fs.readFileSync(abs)).replace(/<\/(p|h\d|li|tr|div)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+        : fs.readFileSync(abs, "utf8");
+    }
+    if (!text.trim()) throw new ApiError("Give a document (path) or the references (text)");
+    const { section, references } = extractReferences(text);
+    if (!references.length) throw new ApiError("No references found: the document needs a References / 参考文献 section");
+    const results = await checkReferenceList(references);
+    const count: Record<string, number> = {};
+    for (const r of results) count[r.result.status] = (count[r.result.status] ?? 0) + 1;
+    return { section, total: references.length, count, results };
+  },
+
+  /** Skills a team can work by (backend/skills). */
+  async "skills/list"() {
+    return listSkills();
+  },
+
   // ---- API providers ("Other" agents: any OpenAI-compatible API) ----
 
   async "providers/list"() {
@@ -448,6 +482,10 @@ const handlers: Record<string, Handler> = {
       if (!task) throw new ApiError(`Agent ${i + 1}: give the team a goal or the agent a task`);
       return { ...cfg, initial_task: task };
     });
+    const known = new Set(listSkills().map((s) => s.name));
+    const skills = Array.isArray(body.skills) ? body.skills.filter((s): s is string => typeof s === "string") : [];
+    const unknown = skills.filter((s) => !known.has(s));
+    if (unknown.length) throw new ApiError(`Unknown skill: ${unknown.join(", ")}`);
     const names = new Set<string>();
     for (const a of agents) {
       if (names.has(a.name.toLowerCase())) throw new ApiError(`Two agents are named "${a.name}"`);
@@ -464,6 +502,7 @@ const handlers: Record<string, Handler> = {
       ...(plan.length ? { plan } : {}),
       human_gate: workflow.human_release === true,
       confine: workflow.confine !== false,
+      ...(skills.length ? { skills } : {}),
     }));
   },
 

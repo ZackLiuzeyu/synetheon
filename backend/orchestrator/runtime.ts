@@ -869,6 +869,7 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
         },
         human_gate: { type: "boolean", description: "Hold the session open once every agent is approved, until a person releases it (no auto-end). Default false." },
         confine: { type: "boolean", description: "Keep agents inside project_dir; reaching outside it needs a person's approval. Default true." },
+        skills: { type: "array", items: { type: "string" }, description: "Skills the whole team works by (e.g. medical-paper): installed in each agent's folder, and every agent reads them first." },
       },
       required: ["project_dir", "session_name", "agents"],
     },
@@ -1089,13 +1090,14 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
     switch (name) {
       // ---- create_team ----
       case "create_team": {
-        const { project_dir, session_name, agents, plan: planItems, human_gate, confine } = args as {
+        const { project_dir, session_name, agents, plan: planItems, human_gate, confine, skills } = args as {
           project_dir: string;
           session_name: string;
           agents: AgentLaunchConfig[];
           plan?: { label: string; agent_name?: string }[];
           human_gate?: boolean;
           confine?: boolean;
+          skills?: string[];
         };
 
         // Detect available agents — check ALL before failing, report what IS available
@@ -1152,7 +1154,9 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
           name: session_name,
           project_dir,
           git_root: gitRoot,
-          ...(human_gate || confine === false ? { config: { ...(human_gate ? { human_gate: true } : {}), ...(confine === false ? { confine: false } : {}) } } : {}),
+          ...(human_gate || confine === false || skills?.length
+            ? { config: { ...(human_gate ? { human_gate: true } : {}), ...(confine === false ? { confine: false } : {}), ...(skills?.length ? { skills } : {}) } }
+            : {}),
         });
 
         const sessionProcs = new Map<number, Subprocess>();

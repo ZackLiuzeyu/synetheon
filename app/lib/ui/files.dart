@@ -7,6 +7,7 @@ import '../core/controller.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import 'refs.dart';
 import 'widgets.dart';
 
 // --- Explorer ---
@@ -350,6 +351,12 @@ class _PreviewPaneState extends State<PreviewPane> {
                   _open(path);
                 }),
               ),
+              if (const {'md', 'markdown', 'txt', 'docx', 'tex', 'rst'}.contains(ext))
+                IconButton(
+                  tooltip: tr('Check references'),
+                  icon: const Icon(Icons.fact_check_outlined, size: 16),
+                  onPressed: () => checkReferencesDialog(context, app, path: path),
+                ),
               IconButton(
                 tooltip: tr('Mention in chat'),
                 icon: const Icon(Icons.alternate_email, size: 16),

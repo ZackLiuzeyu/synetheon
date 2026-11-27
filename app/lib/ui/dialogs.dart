@@ -9,6 +9,7 @@ import '../core/controller.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/templates.dart';
 import 'widgets.dart';
 
 // --- Generic dialogs ---
@@ -915,6 +916,13 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
   var wfFeedback = draft?['wf_feedback'] as bool? ?? true;
   var wfHuman = draft?['wf_human'] as bool? ?? true;
   var wfConfine = draft?['wf_confine'] as bool? ?? true;
+  final skills = <String>{for (final x in (draft?['skills'] as List? ?? const [])) '$x'};
+  var goalHint = 'What should the team achieve?';
+  var skillList = <Map<String, dynamic>>[];
+  try {
+    skillList = [for (final x in (await app.post('skills/list', {})) as List) (x as Map).cast<String, dynamic>()];
+  } catch (_) {}
+  if (!context.mounted) return;
   final draftAgents = draft?['agents'] as List?;
   var agents = draftAgents != null && draftAgents.isNotEmpty
       ? [for (final a in draftAgents) _TeamAgent.fromDraft((a as Map).cast())]
@@ -929,6 +937,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
     'wf_feedback': wfFeedback,
     'wf_human': wfHuman,
     'wf_confine': wfConfine,
+    'skills': skills.toList(),
     'agents': [for (final a in agents) a.toDraft()],
   };
   bool hasContent() =>
@@ -1112,6 +1121,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                       goal.clear();
                       plan.clear();
                       wfApproval = wfFeedback = wfHuman = wfConfine = true;
+                      skills.clear();
                       agents = preset('Worker + Reviewer');
                       hasDraft = false;
                       app.toast(tr('Draft cleared'));
@@ -1129,13 +1139,28 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
           ),
           FieldRow(
             'Team goal / prompt',
-            TextField(
-              controller: goal,
-              minLines: 3,
-              maxLines: 8,
-              decoration: dec('What should the team achieve?'),
-              onChanged: (_) => changed(),
-            ),
+            TextField(controller: goal, minLines: 3, maxLines: 8, decoration: dec(goalHint), onChanged: (_) => changed()),
+          ),
+          sectionLabel(
+            ctx,
+            'Research templates',
+            trailing: [
+              for (final t in researchTemplates)
+                FilledButton.tonal(
+                  onPressed: () => update(() {
+                    agents = [for (final a in t.agents) _TeamAgent(type: pick(a.type), name: a.name, role: a.role, task: a.task)];
+                    plan.text = t.plan.join('\n');
+                    skills
+                      ..clear()
+                      ..addAll(t.skills.where((n) => skillList.any((x) => x['name'] == n)));
+                    wfApproval = wfFeedback = wfHuman = wfConfine = true;
+                    goalHint = t.goalHint;
+                    if (name.text.trim().isEmpty) name.text = t.title;
+                    changed();
+                  }),
+                  child: Text(t.title),
+                ),
+            ],
           ),
           sectionLabel(
             ctx,
@@ -1181,6 +1206,22 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
             ),
             onChanged: (_) => changed(),
           ),
+          if (skillList.isNotEmpty) ...[
+            sectionLabel(ctx, 'Skills'),
+            for (final sk in skillList)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: skills.contains(sk['name']),
+                onChanged: (v) => update(() {
+                  v == true ? skills.add('${sk['name']}') : skills.remove(sk['name']);
+                  changed();
+                }),
+                title: Text('${sk['name']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                subtitle: Text('${sk['description']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              ),
+          ],
           sectionLabel(ctx, 'Workflow'),
           for (final (value, title, desc, setter) in [
             (
@@ -1268,6 +1309,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
         'goal': goal.text.trim(),
         'agents': list,
         'plan': planItems,
+        if (skills.isNotEmpty) 'skills': skills.toList(),
         'workflow': {
           'require_reviewer_approval': wfApproval,
           'require_actionable_feedback': wfFeedback,

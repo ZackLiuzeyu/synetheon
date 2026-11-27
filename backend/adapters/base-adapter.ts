@@ -380,6 +380,49 @@ const TOOLS = [
       required: ["key"],
     },
   },
+  // --- Literature (shared/literature.ts): Crossref and PubMed ---
+  {
+    name: "verify_reference",
+    description:
+      "Check that a reference is real and correct before citing it: looks it up in Crossref and PubMed and reports VERIFIED, MISMATCH (what differs: title, first author, year, journal), UNCONFIRMED, NOT FOUND (likely fabricated) or RETRACTED. Give a DOI or PMID when you have one, otherwise the title and first author, or the whole reference as written.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        doi: { type: "string" as const },
+        pmid: { type: "string" as const },
+        title: { type: "string" as const },
+        authors: { type: "string" as const, description: "As written, e.g. \"Polack FP, Thomas SJ\"" },
+        year: { type: "number" as const },
+        journal: { type: "string" as const },
+        citation: { type: "string" as const, description: "The whole reference as written (Vancouver, APA or GB/T 7714)" },
+      },
+    },
+  },
+  {
+    name: "check_references",
+    description:
+      "Verify a whole reference list at once (up to 40 references, one per item, each as written). Returns one verdict per reference and a summary. Use it on every reference list before a draft is called done.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        references: { type: "array" as const, items: { type: "string" as const }, description: "The references as written" },
+      },
+      required: ["references"],
+    },
+  },
+  {
+    name: "search_literature",
+    description:
+      "Search PubMed for real papers on a topic (most relevant first) to cite instead of recalling references from memory. Returns authors, title, journal, year, DOI and PMID, and flags retracted works. Supports PubMed syntax, e.g. 'omalizumab[ti] AND food allergy AND randomized controlled trial[pt]'.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        query: { type: "string" as const },
+        limit: { type: "number" as const, description: "1-20, default 8" },
+      },
+      required: ["query"],
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -388,6 +431,7 @@ const TOOLS = [
 
 import { getStructuredRolePractices } from "./role-practices.ts";
 import { SHORT_PROTOCOL } from "./protocol-text.ts";
+import { verifyReference, searchLiterature, formatResult, formatRecord, type RefInput } from "../shared/literature.ts";
 
 type ToolResult = { content: Array<{ type: string; text: string }>; isError?: boolean };
 type EnrichCache = { peers: Peer[]; slots: Slot[] };
@@ -941,6 +985,12 @@ export abstract class BaseAdapter {
           return this.handleQueryKnowledge(args as { category?: string; key?: string });
         case "remove_knowledge":
           return this.handleRemoveKnowledge(args as { key: string });
+        case "verify_reference":
+          return this.handleVerifyReference(args as RefInput);
+        case "check_references":
+          return this.handleCheckReferences(args as { references?: unknown });
+        case "search_literature":
+          return this.handleSearchLiterature(args as { query?: string; limit?: number });
         default:
           throw new Error(`Unknown tool: ${name}`);
       }
@@ -1597,6 +1647,35 @@ export abstract class BaseAdapter {
       return { content: [{ type: "text" as const, text: `${verb} knowledge: "${args.key}" [${result.entry.category}]` }] };
     } catch (e) {
       return { content: [{ type: "text" as const, text: `Failed to store knowledge: ${e instanceof Error ? e.message : String(e)}` }], isError: true };
+    }
+  }
+
+  // --- Literature ---
+
+  protected async handleVerifyReference(args: RefInput) {
+    const r = await verifyReference(args ?? {});
+    return { content: [{ type: "text" as const, text: formatResult(r) }], isError: r.status === "error" };
+  }
+
+  protected async handleCheckReferences(args: { references?: unknown }) {
+    const refs = Array.isArray(args?.references) ? args.references.filter((r): r is string => typeof r === "string" && r.trim() !== "").slice(0, 40) : [];
+    if (!refs.length) return { content: [{ type: "text" as const, text: "Give references: an array of references as written." }], isError: true };
+    const results: Array<Awaited<ReturnType<typeof verifyReference>>> = [];
+    for (const ref of refs) results.push(await verifyReference({ citation: ref }));
+    const count = (st: string) => results.filter((r) => r.status === st).length;
+    const lines = results.map((r, i) => `[${i + 1}] ${formatResult(r).replace(/\n/g, "\n    ")}`);
+    const summary = `${refs.length} reference(s): ${count("verified")} verified, ${count("mismatch")} mismatch, ${count("unconfirmed")} unconfirmed, ${count("not_found")} not found, ${count("retracted")} retracted, ${count("error")} error`;
+    return { content: [{ type: "text" as const, text: `${summary}\n\n${lines.join("\n\n")}` }] };
+  }
+
+  protected async handleSearchLiterature(args: { query?: string; limit?: number }) {
+    if (!args?.query?.trim()) return { content: [{ type: "text" as const, text: "Give a query." }], isError: true };
+    try {
+      const recs = await searchLiterature(args.query, args.limit ?? 8);
+      const text = recs.length ? recs.map((r, i) => `${i + 1}. ${formatRecord(r)}`).join("\n") : "No PubMed results. Try broader terms.";
+      return { content: [{ type: "text" as const, text: `${text}\n\nCite only papers you have checked support your statement.` }] };
+    } catch (e) {
+      return { content: [{ type: "text" as const, text: `Literature search failed: ${e instanceof Error ? e.message : e}` }], isError: true };
     }
   }
 
