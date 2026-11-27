@@ -25,7 +25,7 @@ export interface FsEntry {
   mtime: number;
 }
 
-async function projectRoot(broker: BrokerClient, sessionId: string | null): Promise<string> {
+export async function projectRoot(broker: BrokerClient, sessionId: string | null): Promise<string> {
   if (!sessionId) throw new ApiError("session_id is required");
   const session = await broker.getSession(sessionId).catch(() => null);
   if (!session) throw new ApiError(`Session "${sessionId}" not found`, 404);

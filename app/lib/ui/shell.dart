@@ -9,6 +9,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import 'activity.dart';
 import 'agents.dart';
+import 'changes.dart';
 import 'chat.dart';
 import 'dialogs.dart';
 import 'files.dart';
@@ -613,6 +614,7 @@ class _Center extends StatelessWidget {
     final badges = {
       'chat': '${s.messages.where((m) => !m.isSystem).length}',
       'activity': s.approvals.isNotEmpty ? '${s.approvals.length}!' : '',
+      'changes': app.changesCount > 0 ? '${app.changesCount}' : '',
       'agents': '${s.slots.where((x) => x.online).length}',
       'plan': s.plan?.meta != null ? '${s.plan!.completion}%' : '-',
       'knowledge': '${s.knowledge.length}',
@@ -622,6 +624,7 @@ class _Center extends StatelessWidget {
     const labels = {
       'chat': 'Chat',
       'activity': 'Activity',
+      'changes': 'Changes',
       'agents': 'Agents',
       'plan': 'Plan',
       'knowledge': 'Knowledge',
@@ -631,6 +634,7 @@ class _Center extends StatelessWidget {
     final theme = Theme.of(context);
     final panel = switch (app.activeTab) {
       'activity' => ActivityPanel(app: app),
+      'changes' => ChangesPanel(app: app),
       'agents' => AgentsPanel(app: app),
       'plan' => PlanPanel(app: app),
       'knowledge' => KnowledgePanel(app: app),

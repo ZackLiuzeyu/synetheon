@@ -1593,6 +1593,17 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
           selected: {I18n.lang},
           onSelectionChanged: (s) => update(() => app.setLang(s.first)),
         ),
+        sectionLabel(ctx, 'Notifications'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: app.notificationsOn,
+          onChanged: (v) => update(() => app.setNotifications(v)),
+          title: Text(tr('Notify me when an agent needs me'), style: const TextStyle(fontSize: 13.5)),
+          subtitle: Text(
+            tr('While the window is in the background or closed: approvals, messages to you, the final sign-off.'),
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
         sectionLabel(ctx, 'About'),
         Align(
           alignment: Alignment.centerLeft,

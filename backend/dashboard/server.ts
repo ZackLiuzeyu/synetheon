@@ -19,6 +19,7 @@ import type { Session, Slot, Peer, Message, GuardrailState, FileLock, FileOwners
 import type { PlanState } from "../shared/broker-client.ts";
 import { configureRuntime, ensureBroker, startBackgroundLoops, shutdownRuntime, isManagedSession, managedSlotIds, missingBrokerFeatures, restartBroker, brokerIsIdle } from "../orchestrator/runtime.ts";
 import { handleFs } from "./files.ts";
+import { handleGit } from "./git.ts";
 import { getPlanUsage } from "../orchestrator/plan-usage.ts";
 import { handleControl, exportSession, listActivity, awaitingHuman, ApiError, CONTROL_ACTIONS, HUMAN_ID, type ControlContext } from "./control.ts";
 
@@ -392,6 +393,15 @@ const server = Bun.serve({
         peers: peers.length,
         current_session: sessionId,
       });
+    }
+
+    // API: git changes of the project (Changes tab)
+    if (url.pathname.startsWith("/api/git/") && (req.method === "GET" || req.method === "POST")) {
+      try {
+        return await handleGit(broker, url.pathname.slice("/api/git/".length), req, url);
+      } catch (e) {
+        return apiError(e);
+      }
     }
 
     // API: project files for the explorer and preview (read-only, inside the project dir)

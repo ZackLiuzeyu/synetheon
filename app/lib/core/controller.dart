@@ -12,12 +12,13 @@ import 'api.dart';
 import 'backend.dart';
 import 'i18n.dart';
 import 'models.dart';
+import 'notify.dart';
 
 enum ConnMode { local, remote }
 
 enum WsStatus { connecting, live, reconnecting }
 
-const kTabs = ['chat', 'activity', 'agents', 'plan', 'knowledge', 'files', 'stats'];
+const kTabs = ['chat', 'activity', 'changes', 'agents', 'plan', 'knowledge', 'files', 'stats'];
 
 class AppController extends ChangeNotifier {
   AppController(this.prefs) {
@@ -28,6 +29,8 @@ class AppController extends ChangeNotifier {
   final SharedPreferences prefs;
   final LocalBackend backend = LocalBackend();
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final notifier = Notifier();
+  bool notificationsOn = true;
 
   // --- Settings (persisted) ---
   ConnMode mode = ConnMode.local;
@@ -49,6 +52,7 @@ class AppController extends ChangeNotifier {
     final lang = prefs.getString('lang');
     I18n.lang = lang ?? (WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'zh' ? 'zh' : 'en');
     showSystem = prefs.getBool('showSystem') ?? false;
+    notificationsOn = prefs.getBool('notifications') ?? true;
     liveExpanded = prefs.getBool('liveExpanded') ?? true;
   }
 
@@ -86,6 +90,12 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setNotifications(bool on) {
+    notificationsOn = on;
+    prefs.setBool('notifications', on);
+    notifyListeners();
+  }
+
   void setLang(String l) {
     I18n.lang = l;
     prefs.setString('lang', l);
@@ -98,7 +108,7 @@ class AppController extends ChangeNotifier {
   StreamSubscription<dynamic>? _wsSub;
   WsStatus wsStatus = WsStatus.connecting;
   int _wsAttempt = 0;
-  Timer? _reconnect, _keepalive, _livePoll, _activityPoll, _clock;
+  Timer? _reconnect, _keepalive, _livePoll, _activityPoll, _clock, _gitPoll;
   bool connectFailed = false;
 
   String get serverUrl => mode == ConnMode.local ? 'http://127.0.0.1:$port' : remoteUrl;
@@ -184,6 +194,7 @@ class AppController extends ChangeNotifier {
         final prev = state?.sessionId;
         state = DashboardState((msg['data'] as Map).cast());
         if (prev != state!.sessionId) _onSessionChanged();
+        notifier.observe(state!, enabled: notificationsOn);
         notifyListeners();
       }
     } catch (_) {}
@@ -194,6 +205,9 @@ class AppController extends ChangeNotifier {
     liveData = {};
     previewPath = null;
     explorerVersion++;
+    git = null;
+    gitError = null;
+    gitDiffs.clear();
     composerTo = 'all';
   }
 
@@ -235,6 +249,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     _pollActivity();
     if (t == 'stats') loadPlanUsage();
+    if (t == 'changes') loadGit();
   }
 
   void messageSlot(Slot slot) {
@@ -298,6 +313,10 @@ class AppController extends ChangeNotifier {
     _livePoll?.cancel();
     _activityPoll?.cancel();
     _clock?.cancel();
+    _gitPoll?.cancel();
+    _gitPoll = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (activeTab == 'changes' || DateTime.now().difference(_gitAt).inSeconds >= 20) loadGit();
+    });
     _livePoll = Timer.periodic(const Duration(milliseconds: 800), (_) => _pollLive());
     _activityPoll = Timer.periodic(const Duration(milliseconds: 1500), (_) => _pollActivity());
     // Durations ("2m 10s", "in 4m") tick even without a state push
@@ -358,6 +377,50 @@ class AppController extends ChangeNotifier {
     } finally {
       _activityPolling = false;
     }
+  }
+
+  // --- Git changes of the project (Changes tab) ---
+  Json? git;
+  String? gitError;
+  bool _gitLoading = false;
+  DateTime _gitAt = DateTime(0);
+  final gitDiffs = <String, Json>{};
+
+  int get changesCount => git?['repo'] == true ? ((git!['files'] as List?)?.length ?? 0) : 0;
+
+  Future<void> loadGit() async {
+    final s = sid;
+    if (s == null || api == null || _gitLoading) return;
+    _gitLoading = true;
+    _gitAt = DateTime.now();
+    try {
+      final r = await api!.get('/api/git/status', {'session_id': s});
+      if (s != sid) return;
+      final changed = jsonEncode(r) != jsonEncode(git);
+      git = (r as Map).cast();
+      gitError = null;
+      if (changed) {
+        gitDiffs.clear();
+        notifyListeners();
+      }
+    } catch (e) {
+      if (s == sid && gitError != '$e') {
+        gitError = '$e';
+        notifyListeners();
+      }
+    } finally {
+      _gitLoading = false;
+    }
+  }
+
+  Future<Json?> gitDiff(String path) async {
+    final hit = gitDiffs[path];
+    if (hit != null) return hit;
+    final s = sid;
+    if (s == null || api == null) return null;
+    final r = ((await api!.get('/api/git/diff', {'session_id': s, 'path': path})) as Map).cast<String, dynamic>();
+    if (s == sid) gitDiffs[path] = r;
+    return r;
   }
 
   List<PlanUsage>? planUsage;
@@ -462,6 +525,7 @@ class AppController extends ChangeNotifier {
     _livePoll?.cancel();
     _activityPoll?.cancel();
     _clock?.cancel();
+    _gitPoll?.cancel();
     if (backend.status == BackendStatus.running) await backend.stop();
   }
 }

@@ -1,0 +1,221 @@
+// ============================================================================
+// Troika — git changes of a session's project (the Changes tab)
+// ============================================================================
+//   GET  /api/git/status?session_id=        changed files (project-relative)
+//   GET  /api/git/diff?session_id=&path=    unified diff of one file vs HEAD
+//   POST /api/git/discard {session_id, paths}   restore tracked files, delete new ones
+//   POST /api/git/commit  {session_id, message, paths?}
+//   POST /api/git/init    {session_id}
+// The project may be a subfolder of a repository: only its own files are listed
+// and touched. Paths go through resolveInRoot, so nothing outside the project.
+// git runs without a shell (argument arrays), with a time limit.
+// ============================================================================
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { BrokerClient } from "../shared/broker-client.ts";
+import { ApiError } from "./control.ts";
+import { projectRoot } from "./files.ts";
+import { realPathLoose } from "../orchestrator/confinement.ts";
+
+const GIT_TIMEOUT_MS = 30_000;
+/** The orchestrator's own bookkeeping in the project: never listed or committed */
+const INTERNAL = ".multiagents";
+const isInternal = (p: string) => p === INTERNAL || p.startsWith(INTERNAL + "/");
+const DIFF_LIMIT = 400_000;
+
+interface GitResult { code: number; out: string; err: string }
+
+async function git(cwd: string, args: string[], allowCodes: number[] = [0]): Promise<GitResult> {
+  let proc;
+  try {
+    proc = Bun.spawn(["git", ...args], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+    });
+  } catch {
+    throw new ApiError("git is not installed", 500);
+  }
+  const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, GIT_TIMEOUT_MS);
+  const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  clearTimeout(timer);
+  if (!allowCodes.includes(code)) throw new ApiError((err || out).trim().split("\n").slice(-3).join(" ") || `git ${args[0]} failed (${code})`, 422);
+  return { code, out, err };
+}
+
+export interface ChangedFile {
+  /** Project-relative, "/"-separated */
+  path: string;
+  /** Previous path of a rename */
+  from?: string;
+  /** added | modified | deleted | renamed | untracked | conflict | typechange */
+  status: string;
+  staged: boolean;
+  additions: number | null;
+  deletions: number | null;
+  binary: boolean;
+}
+
+function statusName(x: string, y: string): string {
+  if (x === "?" && y === "?") return "untracked";
+  if (x === "U" || y === "U" || (x === "A" && y === "A") || (x === "D" && y === "D")) return "conflict";
+  const c = x !== " " ? x : y;
+  return { A: "added", M: "modified", D: "deleted", R: "renamed", C: "added", T: "typechange" }[c] ?? "modified";
+}
+
+async function repoInfo(root: string): Promise<{ top: string; hasHead: boolean } | null> {
+  const r = await git(root, ["rev-parse", "--show-toplevel"], [0, 128]);
+  if (r.code !== 0) return null;
+  const top = fs.realpathSync(r.out.trim());
+  const head = await git(root, ["rev-parse", "--verify", "-q", "HEAD"], [0, 1, 128]);
+  return { top, hasHead: head.code === 0 };
+}
+
+/** Repository path → project-relative path (null when outside the project). */
+function toProject(root: string, top: string, repoPath: string): string | null {
+  const rel = path.relative(root, path.join(top, repoPath));
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  return rel.split(path.sep).join("/");
+}
+
+export async function gitStatus(root: string) {
+  const info = await repoInfo(root);
+  if (!info) return { repo: false as const };
+  const branch = (await git(root, ["branch", "--show-current"], [0, 128])).out.trim() || null;
+  const st = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]);
+  const files = new Map<string, ChangedFile>();
+  const parts = st.out.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]!;
+    if (entry.length < 4) continue;
+    const x = entry[0]!, y = entry[1]!;
+    const p = toProject(root, info.top, entry.slice(3));
+    let from: string | undefined;
+    if (x === "R" || x === "C") from = toProject(root, info.top, parts[++i] ?? "") ?? undefined;
+    if (!p || isInternal(p)) continue;
+    files.set(p, { path: p, ...(from ? { from } : {}), status: statusName(x, y), staged: x !== " " && x !== "?", additions: null, deletions: null, binary: false });
+  }
+  // Line counts: tracked files against HEAD (or the index in a repo without commits)
+  const numstat = await git(root, info.hasHead ? ["diff", "HEAD", "--numstat", "-z", "--", "."] : ["diff", "--cached", "--numstat", "-z", "--", "."], [0]);
+  const ns = numstat.out.split("\0");
+  for (let i = 0; i < ns.length; i++) {
+    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(ns[i]!);
+    if (!m) continue;
+    let repoPath = m[3]!;
+    if (repoPath === "") { i += 2; repoPath = ns[i] ?? ""; } // rename: "<a>\t<d>\t\0from\0to"
+    const p = toProject(root, info.top, repoPath);
+    const f = p ? files.get(p) : undefined;
+    if (!f) continue;
+    f.binary = m[1] === "-";
+    f.additions = f.binary ? null : Number(m[1]);
+    f.deletions = f.binary ? null : Number(m[2]);
+  }
+  // New files: count their lines (small text files only)
+  for (const f of files.values()) {
+    if (f.status !== "untracked" || f.additions !== null) continue;
+    try {
+      const abs = path.join(root, f.path);
+      const st2 = fs.statSync(abs);
+      if (st2.size > 2_000_000) continue;
+      const buf = fs.readFileSync(abs);
+      if (buf.includes(0)) { f.binary = true; continue; }
+      const text = buf.toString("utf8");
+      f.additions = text ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : 0;
+      f.deletions = 0;
+    } catch { /* vanished */ }
+  }
+  const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
+  return { repo: true as const, branch, hasCommits: info.hasHead, root, files: list };
+}
+
+function relInside(root: string, rel: unknown): string {
+  if (typeof rel !== "string" || !rel.trim()) throw new ApiError("path is required");
+  const abs = path.resolve(root, rel);
+  if (abs !== root && !abs.startsWith(root + path.sep)) throw new ApiError("Path is outside the project directory", 403);
+  // Symlinks resolved through the deepest part that exists (a deleted file has no real path)
+  const real = realPathLoose(abs);
+  if (real !== root && !real.startsWith(root + path.sep)) throw new ApiError("Path is outside the project directory", 403);
+  return path.relative(root, abs).split(path.sep).join("/");
+}
+
+export async function gitDiff(root: string, rel: string) {
+  const info = await repoInfo(root);
+  if (!info) throw new ApiError("The project is not a git repository");
+  const p = relInside(root, rel);
+  const tracked = (await git(root, ["ls-files", "--error-unmatch", "--", p], [0, 1])).code === 0;
+  let diff: string;
+  if (tracked) {
+    diff = (await git(root, info.hasHead ? ["diff", "HEAD", "--", p] : ["diff", "--cached", "--", p])).out;
+  } else if (fs.existsSync(path.join(root, p))) {
+    diff = (await git(root, ["diff", "--no-index", "--", "/dev/null", p], [0, 1])).out;
+  } else {
+    diff = "";
+  }
+  const binary = /^Binary files /m.test(diff);
+  const truncated = diff.length > DIFF_LIMIT;
+  return { path: p, diff: truncated ? diff.slice(0, DIFF_LIMIT) : diff, truncated, binary };
+}
+
+async function gitDiscard(root: string, paths: unknown): Promise<{ message: string }> {
+  if (!Array.isArray(paths) || paths.length === 0) throw new ApiError("paths is required");
+  const info = await repoInfo(root);
+  if (!info) throw new ApiError("The project is not a git repository");
+  const rels = paths.map((p) => relInside(root, p));
+  let restored = 0, removed = 0;
+  for (const p of rels) {
+    const inHead = info.hasHead && (await git(root, ["cat-file", "-e", `HEAD:./${p}`], [0, 1, 128])).code === 0;
+    if (inHead) {
+      await git(root, ["restore", "--source=HEAD", "--staged", "--worktree", "--", p]);
+      restored++;
+    } else {
+      // New file (untracked or only staged): unstage, then delete it
+      await git(root, ["rm", "--cached", "-q", "--ignore-unmatch", "--", p], [0]);
+      const abs = path.join(root, p);
+      if (fs.existsSync(abs) && fs.statSync(abs).isFile()) { fs.rmSync(abs); removed++; }
+    }
+  }
+  return { message: `Discarded changes: ${restored} restored, ${removed} new file(s) deleted` };
+}
+
+async function gitCommit(root: string, message: unknown, paths: unknown): Promise<{ message: string; commit: string }> {
+  if (typeof message !== "string" || !message.trim()) throw new ApiError("A commit message is required");
+  const info = await repoInfo(root);
+  if (!info) throw new ApiError("The project is not a git repository");
+  const picked = Array.isArray(paths) && paths.length ? paths.map((p) => relInside(root, p)).filter((p) => !isInternal(p)) : ["."];
+  if (!picked.length) throw new ApiError("Nothing to commit");
+  const rels = [...picked, `:(exclude)${INTERNAL}`];
+  await git(root, ["add", "-A", "--", ...rels]);
+  const staged = await git(root, ["diff", "--cached", "--quiet", "--", ...rels], [0, 1]);
+  if (staged.code === 0) throw new ApiError("Nothing to commit");
+  await git(root, ["commit", "-q", "-m", message.trim(), "--", ...rels]);
+  const sha = (await git(root, ["rev-parse", "--short", "HEAD"])).out.trim();
+  return { message: `Committed ${sha}`, commit: sha };
+}
+
+async function gitInit(root: string): Promise<{ message: string }> {
+  if (await repoInfo(root)) throw new ApiError("The project is already a git repository");
+  await git(root, ["init", "-q"]);
+  return { message: "Initialized a git repository in the project" };
+}
+
+/** Dispatch /api/git/<op>. */
+export async function handleGit(broker: BrokerClient, op: string, req: Request, url: URL): Promise<Response> {
+  const ok = (result: unknown) => Response.json({ ok: true, result });
+  if (req.method === "GET") {
+    const root = await projectRoot(broker, url.searchParams.get("session_id"));
+    if (op === "status") return ok(await gitStatus(root));
+    if (op === "diff") return ok(await gitDiff(root, url.searchParams.get("path") ?? ""));
+    throw new ApiError(`Unknown git query "${op}"`, 404);
+  }
+  let body: Record<string, unknown>;
+  try { body = (await req.json()) as Record<string, unknown>; } catch { throw new ApiError("Body must be JSON"); }
+  const root = await projectRoot(broker, typeof body.session_id === "string" ? body.session_id : null);
+  switch (op) {
+    case "discard": return ok(await gitDiscard(root, body.paths));
+    case "commit": return ok(await gitCommit(root, body.message, body.paths));
+    case "init": return ok(await gitInit(root));
+    default: throw new ApiError(`Unknown git action "${op}"`, 404);
+  }
+}

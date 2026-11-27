@@ -137,6 +137,20 @@ void main() {
     final path = Platform.environment['MA_STATE'];
     final raw = path != null ? jsonDecode(File(path).readAsStringSync()) as Map : _sample;
     app.state = DashboardState(raw.cast());
+    app.git = {
+      'repo': true,
+      'branch': 'main',
+      'files': [
+        {'path': 'paper/intro.md', 'status': 'modified', 'additions': 12, 'deletions': 3, 'binary': false},
+        {'path': 'paper/figures/fig1.png', 'status': 'untracked', 'additions': null, 'deletions': null, 'binary': true},
+        {'path': 'notes/old.txt', 'status': 'deleted', 'additions': 0, 'deletions': 8, 'binary': false},
+      ],
+    };
+    app.gitDiffs['paper/intro.md'] = {
+      'diff': 'diff --git a/x b/x\n@@ -1,3 +1,4 @@\n Background\n-Old claim about IgE.\n+Revised claim about IgE, with citation.\n+New sentence.\n Methods\n',
+      'binary': false,
+      'truncated': false,
+    };
     final act = Platform.environment['MA_ACTIVITY'];
     if (act != null) {
       app.activity.sid = app.state!.sessionId;

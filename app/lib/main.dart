@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,8 @@ Future<void> main() async {
   final app = AppController(prefs);
   runApp(MultiagentsApp(app: app));
   app.connect();
+  // Not awaited: the first run asks macOS for notification permission, which must not hold up the window
+  unawaited(app.notifier.init());
 }
 
 ThemeData _theme(Brightness b) {

@@ -65,8 +65,9 @@ List<DiffLine> unifiedDiff(String diff) => [
 ];
 
 class DiffView extends StatelessWidget {
-  const DiffView(this.lines, {super.key});
+  const DiffView(this.lines, {super.key, this.maxLines = 400});
   final List<DiffLine> lines;
+  final int maxLines;
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -81,21 +82,29 @@ class DiffView extends StatelessWidget {
       margin: const EdgeInsets.only(top: 4),
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final l in lines.take(400))
-              Container(
-                color: bg(l.kind),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  l.text,
-                  style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace'], fontSize: 12, height: 1.4),
-                ),
+      // Rows span the full width (or the longest line, scrolling sideways)
+      child: LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: c.maxWidth),
+            child: IntrinsicWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final l in lines.take(maxLines))
+                    Container(
+                      color: bg(l.kind),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        l.text,
+                        style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace'], fontSize: 12, height: 1.4),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
