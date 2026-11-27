@@ -20,7 +20,7 @@
 | 4. App | `scripts/build_macos.sh`：<br>• Flutter 构建，内嵌 bun 和后端<br>• 由内到外签名，带 Hardened Runtime 和时间戳<br>• 公证 → 装订票据<br>然后核对 App 里的版本号 | 公证被拒时打印 Apple 的日志 |
 | 5. DMG | 用 create-dmg 生成 `dist/Troika-<版本>.dmg`（含拖到 Applications 的快捷方式），对 DMG 签名 → 公证 → 装订票据 | 装订报错 68（票据还没同步）时每 45 秒重试，最多 8 次 |
 | 6. 验证 | 依次检查：<br>• App 签名完整<br>• App 与 DMG 都已装订票据<br>• Gatekeeper 对 App 和 DMG 都显示 `Notarized Developer ID`<br>• 挂载 DMG 后，里面的 App 也能通过 Gatekeeper | 任一项不过就停止 |
-| 7. 安装 | 复制到 `/Applications/Troika.app` | 正在运行的旧进程不会自动换新：先 ⌘Q，再重新打开 |
+| 7. 安装与清理 | 复制到 `/Applications/Troika.app`，然后删除 `dist/Troika.app` 和 Flutter 构建目录里的副本（并从系统注册中注销），所以启动台和聚焦里只会有一个 Troika；DMG 保留在 `dist/` | 正在运行的旧进程不会自动换新：先 ⌘Q，再重新打开 |
 | 8. Git | 写入 `docs/releases.md`（版本、说明、大小、SHA-256），提交 `Release vX.Y.Z`，打标签 `vX.Y.Z`，确认后推送 | — |
 | 9. GitHub Release | 仅在加 `--github` 时执行：创建 Release 并上传 DMG（仓库私有，只有有权限的人能下载） | — |
 
@@ -43,7 +43,7 @@ xcrun notarytool store-credentials punovia-notary --team-id M2TQK4C32H   # 按�
 |---|---|
 | `--dry-run` | 只做预检、显示计划 |
 | `--no-git` | 试跑：版本号改动会还原，不写发布记录、不打标签、不推送 |
-| `--reuse-app` | 复用已经签名公证好的 `dist/Troika.app`，只重做 DMG（例如 DMG 公证失败后重试） |
+| `--reuse-app` | DMG 步骤失败后重试：复用还没被清理的 `dist/Troika.app`（已签名公证），只重做 DMG |
 | `--skip-tests` | 跳过测试（紧急修复时才用） |
 | `--no-install` | 不安装到 /Applications |
 | `--allow-dirty` | 允许工作区有未提交改动（改动会一起进发布提交） |

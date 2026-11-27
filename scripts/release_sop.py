@@ -247,7 +247,7 @@ def build_app(a, version, build):
     title("4. 构建 · 签名 · 公证 App")
     if a.reuse_app:
         if not os.path.isdir(APP):
-            die("没有 dist/Troika.app 可复用")
+            die("没有 dist/Troika.app 可复用（发布成功后会被清理；只在 DMG 步骤失败后重试时用）")
         log("  复用 dist/Troika.app")
     else:
         run(["scripts/build_macos.sh"], env={**os.environ, "NOTARIZE": "1", "NOTARY_PROFILE": NOTARY_PROFILE})
@@ -325,6 +325,16 @@ def install():
     run(["rm", "-rf", "/Applications/Troika.app"])
     run(["ditto", APP, "/Applications/Troika.app"])
     log("  ✓ 已安装 /Applications/Troika.app")
+
+
+LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+
+def cleanup_app_copies():
+    """DMG 已做好：删掉 dist/Troika.app，避免启动台/聚焦里出现多个同名 Troika。"""
+    subprocess.run([LSREGISTER, "-u", APP], capture_output=True)
+    shutil.rmtree(APP, ignore_errors=True)
+    log("  ✓ 已清理 dist/Troika.app（只保留 DMG 和 /Applications 里的安装）")
 
 
 def record(version, build, notes, dmg):
@@ -409,6 +419,7 @@ def main():
         raise
     if not a.no_install:
         install()
+    cleanup_app_copies()
     if a.no_git:  # 试跑：不留版本号改动和发布记录
         open(PUBSPEC, "w", encoding="utf-8").write(old_pubspec)
     else:
@@ -419,7 +430,6 @@ def main():
 
     title("完成")
     log(f"  Troika v{version}（Build {build}）· 用时 {int(time.time() - started) // 60} 分 {int(time.time() - started) % 60} 秒")
-    log(f"  App：{APP}")
     log(f"  DMG：{dmg}（{os.path.getsize(dmg) / 1048576:.1f} MB）")
     if not a.no_git:
         log(f"  记录：{os.path.relpath(RECORD, ROOT)}")

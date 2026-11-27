@@ -31,6 +31,10 @@ BUILT="$APP_SRC/build/macos/Build/Products/Release/Troika.app"
 rm -rf "$DIST/Troika.app"
 mkdir -p "$DIST"
 cp -R "$BUILT" "$DIST/"
+# Leave no second Troika.app behind for Launchpad/Spotlight: drop the Flutter build copy
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREGISTER" -u "$BUILT" >/dev/null 2>&1 || true
+rm -rf "$BUILT"
 RES="$DIST/Troika.app/Contents/Resources"
 
 # Chinese systems show the app as "AI听证会" (Finder, Dock, Launchpad)
@@ -128,5 +132,7 @@ echo "==> built $DIST/Troika.app"
 if [ "${1:-}" = "--install" ]; then
   rm -rf /Applications/Troika.app
   ditto "$DIST/Troika.app" /Applications/Troika.app
+  "$LSREGISTER" -u "$DIST/Troika.app" >/dev/null 2>&1 || true
+  rm -rf "$DIST/Troika.app"   # installed copy is the only one left
   echo "==> installed /Applications/Troika.app"
 fi
