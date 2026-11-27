@@ -70,12 +70,55 @@ done
 codesign --verify --deep --strict "$APP" && echo "    signature ok"
 spctl --assess --type execute -v "$APP" 2>&1 | sed 's/^/    gatekeeper: /' || true
 
-if [ -n "${NOTARY_PROFILE:-}" ] && [ -n "$IDENTITY" ]; then
-  echo "==> notarizing (profile $NOTARY_PROFILE)"
-  ditto -c -k --keepParent "$APP" "$DIST/Troika.zip"
-  xcrun notarytool submit "$DIST/Troika.zip" --keychain-profile "$NOTARY_PROFILE" --wait
-  xcrun stapler staple "$APP"
-  rm -f "$DIST/Troika.zip"
+# Notarization, same credentials as the company's other apps (pncs_app tool/release_sop.py):
+# the keychain profile NOTARY_PROFILE (default punovia-notary); if it is gone, an App Store
+# Connect API key (ASC_KEY_ID / ASC_ISSUER_ID / ASC_PRIVATE_KEY_PATH, or Blitz's
+# ~/.blitz/asc-agent/config.json), which is also stored back as the profile.
+# NOTARIZE=0 skips it (e.g. quick local builds).
+NOTARY_PROFILE="${NOTARY_PROFILE:-punovia-notary}"
+notary_auth() {
+  if xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    NOTARY_ARGS=(--keychain-profile "$NOTARY_PROFILE"); return 0
+  fi
+  local cfg="$HOME/.blitz/asc-agent/config.json"
+  local kid="${ASC_KEY_ID:-}" iss="${ASC_ISSUER_ID:-}" key="${ASC_PRIVATE_KEY_PATH:-}"
+  if [ -f "$cfg" ]; then
+    [ -n "$kid" ] || kid="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("key_id",""))' "$cfg")"
+    [ -n "$iss" ] || iss="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("issuer_id",""))' "$cfg")"
+    [ -n "$key" ] || key="$(/usr/bin/python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("private_key_path",""))' "$cfg")"
+  fi
+  if [ -z "$kid" ] || [ -z "$iss" ] || [ ! -f "$key" ]; then return 1; fi
+  echo "    keychain profile $NOTARY_PROFILE unavailable — using the App Store Connect API key"
+  xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$key" --key-id "$kid" --issuer "$iss" --validate >/dev/null 2>&1 || true
+  NOTARY_ARGS=(--key "$key" --key-id "$kid" --issuer "$iss")
+}
+# A fresh ticket can take a while to reach Apple's CDN (stapler error 68): retry.
+staple_retry() {
+  local i
+  for i in 1 2 3 4 5 6 7 8; do
+    xcrun stapler staple "$1" && return 0
+    echo "    staple not ready (attempt $i), retrying in 45 s"; sleep 45
+  done
+  return 1
+}
+
+if [ "${NOTARIZE:-1}" != "0" ] && [ -n "$IDENTITY" ]; then
+  if notary_auth; then
+    echo "==> notarizing (${NOTARY_ARGS[0]} …)"
+    ditto -c -k --keepParent "$APP" "$DIST/Troika.zip"
+    xcrun notarytool submit "$DIST/Troika.zip" "${NOTARY_ARGS[@]}" --wait | tee "$DIST/notary.log"
+    rm -f "$DIST/Troika.zip"
+    if ! grep -q "status: Accepted" "$DIST/notary.log"; then
+      sub="$(sed -n 's/^ *id: //p' "$DIST/notary.log" | head -1)"
+      [ -n "$sub" ] && xcrun notarytool log "$sub" "${NOTARY_ARGS[@]}" || true
+      echo "!! notarization was not accepted" >&2; exit 1
+    fi
+    staple_retry "$APP"
+    xcrun stapler validate "$APP"
+    spctl --assess --type execute -v "$APP" 2>&1 | sed 's/^/    gatekeeper: /' || true
+  else
+    echo "==> no notarization credentials (profile $NOTARY_PROFILE or App Store Connect API key) — skipped"
+  fi
 fi
 
 du -sh "$DIST/Troika.app"
@@ -83,6 +126,6 @@ echo "==> built $DIST/Troika.app"
 
 if [ "${1:-}" = "--install" ]; then
   rm -rf /Applications/Troika.app
-  cp -R "$DIST/Troika.app" /Applications/
+  ditto "$DIST/Troika.app" /Applications/Troika.app
   echo "==> installed /Applications/Troika.app"
 fi
