@@ -159,9 +159,16 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
     const recorder = new ActivityRecorder(sessionId, slotId, brokerClient);
     const live = new LiveTracker(sessionId, slotId, brokerClient);
     const tools = new Map<string, { name: string; title: string }>();
+    let conversation: string | undefined;
     monitorProcess(result.process, slotId, sessionId, brokerClient, handleEvent, (event) => {
       recorder.push(...geminiActivity(event, tools));
       live.gemini(event as Record<string, any>);
+      // agy names its conversation on init; the next wake-up resumes it (launcher relaunchIntoSlot)
+      const id = (event as Record<string, any>).conversation_id;
+      if ((event as Record<string, any>).event === "init" && typeof id === "string" && id && id !== conversation) {
+        conversation = id;
+        brokerClient.updateSlot({ id: slotId, context_patch: { gemini_conversation_id: id } }).catch(() => {});
+      }
     });
     result.process.exited.then(() => {
       // One-shot CLIs (agy -p) exit after their turn: the slot is then in standby, not running,
@@ -687,6 +694,15 @@ async function autoRestartIfIncomplete(
   brokerClient: BrokerClient,
 ): Promise<boolean> {
   try {
+    // Antigravity (agy -p) runs one turn per process: exiting 0 is the normal end of a turn —
+    // done, or waiting for an answer. It waits in standby and a message wakes it (the process
+    // watchdog); restarting it here would spend turns on nothing and soon report it as flapping.
+    const slot = await brokerClient.getSlot(slotId).catch(() => null);
+    if (slot?.agent_type === "gemini") {
+      log(LOG_PREFIX, `${slot.display_name ?? `Slot ${slotId}`} finished its turn — standby until a message arrives`);
+      return false;
+    }
+
     const taskInfo = await brokerClient.getTaskState(slotId);
     const state = taskInfo.task_state;
     const name = taskInfo.display_name ?? `Slot ${slotId}`;
@@ -847,8 +863,8 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
               role_description: { type: "string", description: "Detailed role brief including platform (web/android/ios/cli/api), framework/stack, specific expertise, constraints, and acceptance criteria. The richer this is, the better the agent performs." },
               initial_task: { type: "string", description: "Specific task with acceptance criteria. Include what 'done' looks like, files to modify, APIs to use, and verification steps." },
               file_ownership: { type: "array", items: { type: "string" }, description: "Glob patterns for files this agent owns exclusively, e.g., 'src/auth/**'" },
-              model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-5' (codex), 'gemini-2.5-pro' (gemini). Default: the CLI's default." },
-              effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex minimal|low|medium|high." },
+              model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-6.2-sol' (codex), 'gemini-4-neon-high' (gemini — an Antigravity model id as `agy models` lists it). Default: the CLI's default." },
+              effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex low|medium|high|xhigh|max." },
               approval_mode: { type: "string", enum: ["bypass", "auto", "accept_edits", "ask"], description: "Who approves tool calls: bypass (never ask, default), auto (the CLI's reviewer; risky calls go to a person), accept_edits (edits pass, the rest asks), ask (a person approves every call). Gemini supports only bypass." },
         isolated: { type: "boolean", description: "Give the agent its own git worktree (branch troika/…) instead of the shared project folder; a person merges its work. Needs a git repository with a commit." },
             },
@@ -925,8 +941,8 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
         role_description: { type: "string", description: "Detailed role brief including platform, framework, expertise, constraints. The richer this is, the better the agent performs." },
         initial_task: { type: "string", description: "Specific task with acceptance criteria. Include what 'done' looks like." },
         file_ownership: { type: "array", items: { type: "string" }, description: "Glob patterns for files this agent owns exclusively" },
-        model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-5' (codex), 'gemini-2.5-pro' (gemini). Default: the CLI's default." },
-        effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex minimal|low|medium|high." },
+        model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-6.2-sol' (codex), 'gemini-4-neon-high' (gemini — an Antigravity model id as `agy models` lists it). Default: the CLI's default." },
+        effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex low|medium|high|xhigh|max." },
         approval_mode: { type: "string", enum: ["bypass", "auto", "accept_edits", "ask"], description: "Who approves tool calls: bypass (never ask, default), auto (the CLI's reviewer; risky calls go to a person), accept_edits (edits pass, the rest asks), ask (a person approves every call). Gemini supports only bypass." },
         isolated: { type: "boolean", description: "Give the agent its own git worktree (branch troika/…) instead of the shared project folder; a person merges its work. Needs a git repository with a commit." },
       },
@@ -2344,6 +2360,9 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
   //
   const CONNECTED_STALE_MS = STUCK_THRESHOLD_MS;
   const lastRespawnAttempt: Map<number, number> = new Map();
+  /** Oldest unread message when a standby agent was last woken (to tell new messages from ignored ones) */
+  const lastWakeOldest: Map<number, number | null> = new Map();
+  const STANDBY_WAKE_GAP_MS = 5_000;
 
   setInterval(async () => {
     for (const sessionId of activeProcesses.keys()) {
@@ -2397,10 +2416,15 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
             if (messageAge < CONNECTED_STALE_MS) continue;
           }
 
-          // Throttle respawns (at most once per 45s per slot)
+          // Throttle respawns: at most once per 45s per slot — except that a standby agent is woken
+          // at once for messages newer than the ones its last wake-up already read (a teammate
+          // waiting on it should not wait 45s). The same oldest message still unread means the
+          // agent did not read it: back off.
           const lastAttempt = lastRespawnAttempt.get(slot.id) ?? 0;
-          if (now - lastAttempt < 45_000) continue;
+          const freshForStandby = standby && inbox.oldest_at != null && inbox.oldest_at !== lastWakeOldest.get(slot.id);
+          if (now - lastAttempt < (freshForStandby ? STANDBY_WAKE_GAP_MS : 45_000)) continue;
           lastRespawnAttempt.set(slot.id, now);
+          if (standby) lastWakeOldest.set(slot.id, inbox.oldest_at);
 
           const agentName = slot.display_name ?? `slot ${slot.id}`;
           const sessionMeta = activeSessions.get(sessionId);

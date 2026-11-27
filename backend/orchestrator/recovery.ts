@@ -164,21 +164,13 @@ export async function respawnAgent(
   // Build team context
   const teamContext = await buildTeamContext(sessionId, slotId, brokerClient);
 
-  // Get undelivered messages for this slot
-  let unreadSection = "";
+  // Unread messages waiting for it: the broker reports how many (their text reaches the agent
+  // through check_messages, or the driver delivers it), so the prompt only points at them
+  let unreadLine = "";
   try {
-    const undelivered = await brokerClient.peekUndelivered(slotId);
-    const unreadMessages = undelivered.messages ?? [];
-    if (unreadMessages.length > 0) {
-      unreadSection = [
-        "═════════════════════════════════════════════════════════════════",
-        "CRITICAL: YOU HAVE UNRESOLVED PENDING INSTRUCTIONS FROM HUMAN/TEAM:",
-        ...unreadMessages.map((m) => `[${m.msg_type.toUpperCase()}] From ${m.from_id === "human" ? "Human Reviewer" : (m.from_slot_id ? `Slot #${m.from_slot_id}` : m.from_id)}:\n${m.text}`),
-        "═════════════════════════════════════════════════════════════════",
-        "You MUST address these instructions immediately as your primary goal.",
-      ].join("\n\n");
-    }
-  } catch { /* ok */ }
+    const { count } = await brokerClient.peekUndelivered(slotId);
+    if (count > 0) unreadLine = `You have ${count} unread message(s) from the person or your team: read them first (check_messages) and answer them before anything else.`;
+  } catch { /* the broker is unreachable: the agent finds them with check_messages anyway */ }
 
   // Build handoff task prompt
   const handoffTask = [
@@ -188,7 +180,7 @@ export async function respawnAgent(
     slot.role_description ? `Role description: ${slot.role_description}` : "",
     snapshot.last_summary ? `Last known status: ${snapshot.last_summary}` : "",
     "",
-    unreadSection,
+    unreadLine,
     "",
     teamContext,
     "",

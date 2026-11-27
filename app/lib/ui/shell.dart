@@ -386,11 +386,12 @@ class _SessionList extends StatelessWidget {
                     ),
                   ),
                   Text(timeSince(x.lastActiveAt), style: TextStyle(fontSize: 11, color: theme.hintColor)),
-                  PopupMenuButton<VoidCallback>(
+                  GlassDropdownButton<VoidCallback>(
                     tooltip: tr('Session actions'),
                     icon: const Icon(Icons.more_horiz, size: 16),
+                    padding: const EdgeInsets.all(6),
                     onSelected: (f) => f(),
-                    itemBuilder: (_) => sessionMenuItems(context, app, x),
+                    items: sessionMenuItems(context, app, x),
                   ),
                 ],
               ),
@@ -403,14 +404,17 @@ class _SessionList extends StatelessWidget {
   }
 }
 
-List<PopupMenuEntry<VoidCallback>> sessionMenuItems(BuildContext context, AppController app, Session x) {
+List<GlassDropdownItem<VoidCallback>> sessionMenuItems(BuildContext context, AppController app, Session x) {
   final sid = x.id;
   final archived = x.status == 'archived';
-  PopupMenuItem<VoidCallback> item(String label, VoidCallback f, {bool enabled = true, bool danger = false}) => PopupMenuItem(
-    value: f,
-    enabled: enabled,
-    child: Text(tr(label), style: danger ? const TextStyle(color: Palette.red) : null),
-  );
+  GlassDropdownItem<VoidCallback> item(String label, VoidCallback f, {bool enabled = true, bool danger = false, bool divider = false}) =>
+      GlassDropdownItem<VoidCallback>(
+        value: f,
+        label: tr(label),
+        enabled: enabled,
+        dividerBefore: divider,
+        textColor: danger ? AppColors.danger : null,
+      );
   return [
     item('Open', () => app.selectSession(sid), enabled: sid != app.state?.sessionId),
     item('Pause', () async {
@@ -442,8 +446,7 @@ List<PopupMenuEntry<VoidCallback>> sessionMenuItems(BuildContext context, AppCon
         await app.run('Relaunch', () => app.post('session/relaunch', {'session_id': sid}));
       }
     }),
-    const PopupMenuDivider(),
-    item('Export JSON', () => launchUrl(app.api!.url('/api/session/export', {'session_id': sid}), mode: LaunchMode.externalApplication)),
+    item('Export JSON', () => launchUrl(app.api!.url('/api/session/export', {'session_id': sid}), mode: LaunchMode.externalApplication), divider: true),
     item('Check references…', () => checkReferencesDialog(context, app)),
     item('API providers…', () => providersDialog(context, app)),
     item('Archive', () async {
@@ -757,7 +760,7 @@ class _SessionBar extends StatelessWidget {
         child: primary
             ? FilledButton(onPressed: onPressed, child: child)
             : OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: color),
+                style: AppButtons.outlinedColored(color),
                 onPressed: onPressed,
                 child: child,
               ),
@@ -865,22 +868,23 @@ class _SessionBar extends StatelessWidget {
             primary: s.qaMode,
           ),
           btn('+ Add Agent', Icons.person_add_alt, archived ? null : () => addAgentDialog(context, app, sid)),
-          PopupMenuButton<VoidCallback>(
+          GlassDropdownButton<VoidCallback>(
             tooltip: tr('Release'),
             onSelected: (f) => f(),
-            itemBuilder: (_) => [
-              PopupMenuItem(
+            items: [
+              GlassDropdownItem(
                 value: () => gateRelease(context, app, sid, true),
                 enabled: approved > 0,
-                child: Text('${tr('Release all approved')}  ($approved)'),
+                label: '${tr('Release all approved')}  ($approved)',
               ),
-              PopupMenuItem(
+              GlassDropdownItem(
                 value: () => gateRelease(context, app, sid, false),
                 enabled: releasable > 0,
-                child: Text('${tr('Release all')}  ($releasable)', style: const TextStyle(color: Palette.red)),
+                label: '${tr('Release all')}  ($releasable)',
+                textColor: AppColors.danger,
               ),
             ],
-            child: Padding(
+            customButton: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -892,11 +896,11 @@ class _SessionBar extends StatelessWidget {
               ),
             ),
           ),
-          PopupMenuButton<VoidCallback>(
+          GlassDropdownButton<VoidCallback>(
             tooltip: tr('More'),
             icon: const Icon(Icons.more_vert, size: 18),
             onSelected: (f) => f(),
-            itemBuilder: (_) => sessionMenuItems(context, app, x),
+            items: sessionMenuItems(context, app, x),
           ),
         ],
       ),
@@ -962,7 +966,7 @@ List<Widget> _banners(BuildContext context, AppController app) {
         text: tr('Every agent is approved. Review the work, then release it or send it back.'),
         actions: [
           OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: Palette.red),
+            style: AppButtons.outlinedColored(Palette.red),
             onPressed: () => sendBackDialog(context, app, sid, null),
             child: Text(tr('Send back for revision')),
           ),

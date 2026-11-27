@@ -26,4 +26,11 @@ void main() {
   test('unknown text stays as it is', () {
     expect(tr('something brand new'), 'something brand new');
   });
+
+  test('send-back role presets are translated, and stay English in English', () {
+    expect(tr('Reviewer (peer review)'), 'Reviewer（审稿专家）');
+    I18n.lang = 'en';
+    expect(tr('Reviewer (peer review)'), 'Reviewer (peer review)');
+    I18n.lang = 'zh';
+  });
 }

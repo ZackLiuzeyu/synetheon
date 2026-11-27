@@ -213,7 +213,8 @@ export async function runCli(args: string[]): Promise<void> {
         const logFile = path.join(process.env.HOME ?? "", ".local/share/multiagents/server.log");
         const logFd = fs.openSync(logFile, "a");
         const bunBin = process.execPath || "/Users/liuzeyu/.local/share/multiagents/bin/bun";
-        const env = { ...process.env, http_proxy: "http://127.0.0.1:3067", https_proxy: "http://127.0.0.1:3067", all_proxy: "http://127.0.0.1:3067" };
+        // Agents get the proxy from the backend's setting (shared/settings.ts), not from here
+        const env = { ...process.env };
         const child = spawn(bunBin, [serverPath, ...targetArgs], {
           detached: true,
           stdio: ["ignore", logFd, logFd],

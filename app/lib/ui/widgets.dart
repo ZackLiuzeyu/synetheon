@@ -8,6 +8,11 @@ import '../core/controller.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import 'dropdown.dart';
+import 'style.dart';
+
+export 'dropdown.dart';
+export 'style.dart';
 
 /// Status colors shared by badges and dots (GitHub-like, readable in both themes).
 class Palette {
@@ -386,7 +391,8 @@ Future<void> copyText(AppController app, String text) async {
   app.toast(tr('Copied'), ToastKind.ok);
 }
 
-/// A dropdown that keeps working when its value disappears from the options.
+/// A dropdown field that keeps working when its value disappears from the options.
+/// Opens pncs_app's dropdown menu ([GlassDropdownButton]), never Flutter's DropdownButton.
 class Pick<T> extends StatelessWidget {
   const Pick({super.key, required this.value, required this.items, required this.onChanged, this.dense = true, this.hint});
   final T? value;
@@ -397,22 +403,34 @@ class Pick<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final has = items.any((i) => i.$1 == value);
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        value: has ? value : null,
-        isDense: dense,
-        isExpanded: true,
-        hint: hint != null ? Text(hint!, style: const TextStyle(fontSize: 13)) : null,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13),
-        items: [
-          for (final i in items)
-            DropdownMenuItem(
-              value: i.$1,
-              child: Text(i.$2, overflow: TextOverflow.ellipsis),
+    final theme = Theme.of(context);
+    final current = items.where((i) => i.$1 == value).firstOrNull;
+    final enabled = onChanged != null;
+    final text = current?.$2 ?? hint ?? '';
+    return GlassDropdownButton<T>(
+      enabled: enabled,
+      matchButtonWidth: true,
+      selectedValue: current?.$1,
+      items: [for (final i in items) GlassDropdownItem(value: i.$1, label: i.$2)],
+      onSelected: (v) => onChanged?.call(v),
+      customButton: Padding(
+        padding: EdgeInsets.symmetric(vertical: dense ? 2 : 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                  color: current == null ? theme.hintColor : null,
+                ),
+              ),
             ),
-        ],
-        onChanged: onChanged,
+            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: enabled ? AppColors.primary(context) : theme.disabledColor),
+          ],
+        ),
       ),
     );
   }
@@ -422,7 +440,7 @@ Widget boxed(BuildContext context, Widget child) => Container(
   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
   decoration: BoxDecoration(
     border: Border.all(color: Theme.of(context).dividerColor),
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: BorderRadius.circular(AppRadius.input),
   ),
   child: child,
 );

@@ -22,6 +22,7 @@ import { workspaceOf, mergeWorkspace, removeWorkspace } from "../orchestrator/wo
 import { listSkills } from "../shared/skills.ts";
 import { extractReferences, checkReferenceList } from "../shared/literature.ts";
 import { projectRoot, resolveInRoot, docxToHtml } from "./files.ts";
+import { loadSettings, saveProxySettings, portListening, validPort } from "../shared/settings.ts";
 import { loadProviders, getProvider, saveProvider, deleteProvider, maskProvider, fetchProviderModels, normalizeBaseUrl, type ApiProvider } from "../shared/providers.ts";
 
 /** Sender id of everything a person does from the browser. */
@@ -273,6 +274,27 @@ const handlers: Record<string, Handler> = {
   /** Skills a team can work by (backend/skills). */
   async "skills/list"() {
     return listSkills();
+  },
+
+  // ---- Network proxy for agents (shared/settings.ts) ----
+
+  async "proxy/get"() {
+    return loadSettings().proxy;
+  },
+
+  /** Saves {enabled, port}; it applies to agents launched from now on. Warns when nothing listens there. */
+  async "proxy/save"(_ctx, body) {
+    const enabled = body.enabled === true;
+    const port = typeof body.port === "string" ? Number(body.port) : body.port;
+    if (!validPort(port)) throw new ApiError("Proxy port must be a whole number from 1 to 65535");
+    const saved = saveProxySettings({ enabled, port }).proxy;
+    const listening = enabled ? await portListening(port) : null;
+    return {
+      ...saved,
+      listening,
+      message: enabled ? `Proxy on: agents started from now on use 127.0.0.1:${port}` : "Proxy off",
+      ...(listening === false ? { warning: `Nothing is listening on 127.0.0.1:${port} — start your proxy app or check the port` } : {}),
+    };
   },
 
   // ---- API providers ("Other" agents: any OpenAI-compatible API) ----

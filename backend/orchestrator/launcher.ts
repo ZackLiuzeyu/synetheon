@@ -19,12 +19,14 @@ import { FULL_PROTOCOL, SHORT_PROTOCOL } from "../adapters/protocol-text.ts";
 import { getStructuredRolePractices } from "../adapters/role-practices.ts";
 import { ClaudeDriver, type ClaudeSession } from "./claude-driver.ts";
 import { ApiDriver } from "./api-driver.ts";
+import { AgyDriver } from "./agy-driver.ts";
 import { getProvider, loadProviders } from "../shared/providers.ts";
 import { CodexDriver } from "./codex-driver.ts";
 import { parseApprovalMode } from "./activity.ts";
 import { claudeModeFor, codexPolicyFor, claudeSandboxSettings, confineCommand, confineEnabled } from "./confinement.ts";
 import { createWorkspace, agentDir, workspaceBriefing } from "./workspace.ts";
 import { sessionSkills, installSkill, skillsBriefing } from "../shared/skills.ts";
+import { proxyEnv } from "../shared/settings.ts";
 import * as path from "node:path";
 import * as fs from "node:fs";
 
@@ -378,6 +380,8 @@ interface AgentIdentity {
   providerId?: string;
   /** Project confinement (see confinement.ts); on unless the session turns it off */
   confine?: boolean;
+  /** The CLI behind the agent (prompts add Antigravity's rules for gemini) */
+  agentType?: AgentType;
 }
 
 /** Model, effort and approval mode stored in a slot's snapshot. */
@@ -416,18 +420,8 @@ function agentEnv(identity: AgentIdentity): Record<string, string | undefined> {
     MULTIAGENTS_NAME: identity.name,
     MULTIAGENTS_SLOT: String(identity.slotId),
   };
-  // In non-CI environments, inject proxy if needed and preserve localhost loopback
-  if (!process.env.CI && !env.http_proxy && !env.HTTP_PROXY) {
-    const proxyUrl = process.env.MULTIAGENTS_PROXY || "http://127.0.0.1:3067";
-    env.http_proxy = proxyUrl;
-    env.https_proxy = proxyUrl;
-    env.HTTP_PROXY = proxyUrl;
-    env.HTTPS_PROXY = proxyUrl;
-    env.all_proxy = "socks5://127.0.0.1:3067";
-    env.ALL_PROXY = "socks5://127.0.0.1:3067";
-    env.no_proxy = "localhost,127.0.0.1,::1";
-    env.NO_PROXY = "localhost,127.0.0.1,::1";
-  }
+  // The person's proxy setting (Settings → Network proxy; shared/settings.ts), read at every launch
+  Object.assign(env, proxyEnv());
   // A Claude Code parent marks its environment; a child session must not look nested.
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_ENTRYPOINT;
@@ -451,6 +445,27 @@ function rolePracticesText(role: string, roleDescription: string): string {
     "You are NOT done until these criteria are met. Do NOT call signal_done prematurely.",
   ].join("\n");
 }
+
+/**
+ * How Antigravity (`agy`) works with the team. It reaches MCP tools only through call_mcp_tool,
+ * and its own send_message / manage_inbox / wait tools are not the team's. It must end its turn
+ * to wait instead of polling (every poll is a model request on the person's Antigravity quota):
+ * in a stream session (AgyDriver, delivery "driver") new messages arrive as its next turn; in
+ * one-shot mode (delivery "inbox") it is restarted in the same conversation when one arrives.
+ */
+export function agyRules(delivery: "driver" | "inbox"): string {
+  return [
+    "HOW YOU RUN (Antigravity):",
+    "  → The team tools live on the MCP server \"multiagents-peer\": call them with call_mcp_tool (ServerName \"multiagents-peer\").",
+    "    Antigravity's own send_message, manage_inbox and wait tools do NOT reach your team — never use them for teammates.",
+    "  → To wait (after signal_done, or for a teammate's or the person's answer): END YOUR TURN.",
+    delivery === "driver"
+      ? "    Do not loop on check_messages or wait. New messages from the person or your team arrive as your next turn."
+      : "    Do not loop on check_messages or wait. You are restarted automatically, in this same conversation, as soon as a message arrives.",
+  ].join("\n");
+}
+/** The one-shot variant (kept for tests and MULTIAGENTS_AGY_ONESHOT=1) */
+export const ONE_SHOT_RULES = agyRules("inbox");
 
 /**
  * The task prompt every agent receives first. The startup instructions live
@@ -492,7 +507,9 @@ function buildTaskPrompt(identity: AgentIdentity, task: string, delivery: "drive
     "",
     "STEP 3 — WHEN DONE:",
     "  → Call signal_done with: what you built, what you tested, what the results were",
-    "  → Stay active — call check_messages every 10 seconds waiting for review feedback",
+    identity.agentType === "gemini" || delivery === "inbox"
+      ? "  → Then end your turn — review feedback reaches you when it arrives"
+      : "  → Stay active — call check_messages every 10 seconds waiting for review feedback",
     "  → If you get feedback: fix issues, then call signal_done again",
     "",
     "STEP 4 — WHEN TEAMMATES MESSAGE YOU:",
@@ -511,6 +528,7 @@ function buildTaskPrompt(identity: AgentIdentity, task: string, delivery: "drive
     "list_peers, acquire_file, release_file, view_file_locks, get_history,",
     "store_knowledge, query_knowledge, remove_knowledge.",
     "Use THESE tools. Do NOT try to call the broker via CLI or HTTP — use the MCP tools.",
+    ...(identity.agentType === "gemini" ? ["", agyRules(delivery === "inbox" ? "inbox" : "driver")] : []),
   ].join("\n");
 }
 
@@ -533,6 +551,7 @@ function buildHandoffPrompt(identity: AgentIdentity, handoffTask: string, delive
     "WHEN messaged: reply via send_message IMMEDIATELY — teammates are blocked on you.",
     "NEVER work 1+ minute without calling check_messages. NEVER finish without signal_done.",
     "Your team CANNOT see your work unless you use these MCP tools.",
+    ...(identity.agentType === "gemini" ? ["", agyRules(delivery === "inbox" ? "inbox" : "driver")] : []),
   ].join("\n");
 }
 
@@ -649,6 +668,46 @@ export function apiSystemPrompt(identity: AgentIdentity, providerName: string): 
 }
 
 /** Start an API agent (OpenAI-compatible provider) in-process; its first turn runs in the background. */
+/** Gemini runs one agy process per turn instead of a stream session (fallback for agy builds without stream input). */
+export function agyOneShot(): boolean {
+  return process.env.MULTIAGENTS_AGY_ONESHOT === "1";
+}
+
+/**
+ * Spawn a Gemini agent as a long-lived agy stream session (AgyDriver): messages are written to it
+ * as turns, like Claude's driver. Its team-tools server runs in driver mode (the orchestrator
+ * delivers messages; agy passes MULTIAGENTS_* to the MCP servers it starts).
+ */
+async function spawnAgyAgent(identity: AgentIdentity, firstPrompt: string, brokerClient: BrokerClient, conversation?: string): Promise<LaunchResult> {
+  const env = agentEnv(identity);
+  env.MULTIAGENTS_DRIVER_MODE = "1";
+  const driver = await AgyDriver.spawn({
+    command: AGENT_COMMANDS.gemini!,
+    cwd: identity.projectDir,
+    env,
+    model: identity.model,
+    conversation,
+    // No approval channel: under confinement the kernel blocks writes outside the project
+    wrap: identity.confine !== false ? (argv) => confineCommand(argv, identity.projectDir) : undefined,
+    onConversation: (id) => {
+      brokerClient.updateSlot({ id: identity.slotId, context_patch: { gemini_conversation_id: id } }).catch(() => {});
+    },
+  });
+  // The team-tools server finds its slot by its parent's pid too (if the env is ever stripped)
+  try {
+    const slotsDir = path.join(identity.projectDir, ".multiagents", "slots");
+    fs.mkdirSync(slotsDir, { recursive: true });
+    fs.writeFileSync(path.join(slotsDir, `${driver.pid}.json`), JSON.stringify({ slot_id: identity.slotId, role: identity.role, name: identity.name, session_id: identity.sessionId }));
+  } catch { /* best effort */ }
+  await brokerClient.updateSlot({
+    id: identity.slotId,
+    status: "connected",
+    context_patch: { last_summary: `Starting: ${firstPrompt.slice(0, 100)}`, last_status: "working", updated_at: Date.now() },
+  });
+  await driver.send(firstPrompt);
+  return { slotId: identity.slotId, pid: driver.pid, process: driver.process, claudeDriver: driver, settings: launchSettings(identity) };
+}
+
 async function spawnApiAgent(identity: AgentIdentity, firstPrompt: string, brokerClient: BrokerClient): Promise<LaunchResult> {
   const provider = getProvider(identity.providerId);
   if (!provider) throw new Error(`API provider "${identity.providerId ?? ""}" is not configured — add it under API providers first`);
@@ -750,12 +809,12 @@ async function spawnCodexAgent(
 }
 
 /** Spawn a one-shot Gemini (or custom) process; messages reach it through tool results. */
-function spawnProcessAgent(agentType: AgentType, identity: AgentIdentity, taskPrompt: string): LaunchResult {
+function spawnProcessAgent(agentType: AgentType, identity: AgentIdentity, taskPrompt: string, conversation?: string): LaunchResult {
   const cmd = AGENT_COMMANDS[agentType];
   if (!cmd) {
     throw new Error(`No CLI command configured for agent type: ${agentType}`);
   }
-  const argv = [cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model })];
+  const argv = [cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model, conversation })];
   // These CLIs have no approval channel: under confinement the kernel blocks writes outside the project
   const proc = Bun.spawn(identity.confine !== false ? confineCommand(argv, identity.projectDir) : argv, {
     cwd: identity.projectDir,
@@ -871,11 +930,19 @@ export async function launchAgent(
     approvalMode,
     providerId: config.provider || undefined,
     confine: confineEnabled(await brokerClient.getSession(sessionId).catch(() => null)),
+    agentType: config.agent_type,
   };
 
   switch (config.agent_type) {
     case "api":
       return spawnApiAgent(identity, buildTaskPrompt(identity, initialTask, "driver"), brokerClient);
+    case "gemini":
+      if (!agyOneShot()) {
+        const result = await spawnAgyAgent(identity, buildTaskPrompt(identity, initialTask, "driver"), brokerClient);
+        log(LOG_PREFIX, `Launched ${config.name} (PID ${result.pid}, agy stream session) in slot ${slot.id}`);
+        return result;
+      }
+      return spawnProcessAgent("gemini", identity, buildTaskPrompt(identity, initialTask, "inbox"));
     case "claude": {
       const result = await spawnClaudeAgent(identity, buildTaskPrompt(identity, initialTask, "driver"), brokerClient);
       log(LOG_PREFIX, `Launched ${config.name} (PID ${result.pid}) in slot ${slot.id}`);
@@ -939,6 +1006,7 @@ export async function relaunchIntoSlot(
     }, projectDir),
     ...slotSettings(slot),
     confine: confineEnabled(await brokerClient.getSession(sessionId).catch(() => null)),
+    agentType: slot.agent_type,
   };
 
   switch (slot.agent_type) {
@@ -956,7 +1024,16 @@ export async function relaunchIntoSlot(
     case "api":
       return spawnApiAgent(identity, buildHandoffPrompt(identity, handoffTask, "driver"), brokerClient);
     default: {
-      const result = spawnProcessAgent(slot.agent_type, identity, buildHandoffPrompt(identity, handoffTask, "inbox"));
+      if (slot.agent_type === "gemini" && !agyOneShot()) {
+        // Back into the conversation it had (an id agy no longer knows just starts a new one)
+        const result = await spawnAgyAgent(identity, buildHandoffPrompt(identity, handoffTask, "driver"), brokerClient, geminiConversationId(slot));
+        log(LOG_PREFIX, `Relaunched ${identity.name} (PID ${result.pid}, agy stream session) into existing slot ${slot.id}`);
+        return result;
+      }
+      // Antigravity continues the conversation it had before it went to standby (runtime.ts
+      // stores its id); an id agy no longer knows just starts a new conversation.
+      const conversation = slot.agent_type === "gemini" ? geminiConversationId(slot) : undefined;
+      const result = spawnProcessAgent(slot.agent_type, identity, buildHandoffPrompt(identity, handoffTask, "inbox"), conversation);
       log(LOG_PREFIX, `Relaunched ${identity.name} (PID ${result.pid}) into existing slot ${slot.id}`);
       return result;
     }
@@ -967,7 +1044,17 @@ export async function relaunchIntoSlot(
  * Build CLI arguments for the process-based agent types. Claude and Codex are
  * driven over their session protocols instead (see ClaudeDriver/CodexDriver).
  */
-export function buildCliArgs(agentType: AgentType, task: string, opts: { model?: string } = {}): string[] {
+/** The agy conversation a Gemini slot last ran in (slot snapshot `gemini_conversation_id`). */
+export function geminiConversationId(slot: Pick<Slot, "context_snapshot">): string | undefined {
+  try {
+    const id = JSON.parse(slot.context_snapshot ?? "{}")?.gemini_conversation_id;
+    return typeof id === "string" && /^[\w-]{8,}$/.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildCliArgs(agentType: AgentType, task: string, opts: { model?: string; conversation?: string } = {}): string[] {
   switch (agentType) {
     case "gemini": {
       // Upgraded to Antigravity CLI (`agy`).
@@ -980,6 +1067,9 @@ export function buildCliArgs(agentType: AgentType, task: string, opts: { model?:
       const model = opts.model ?? process.env.MULTIAGENTS_ANTIGRAVITY_MODEL ?? process.env.MULTIAGENTS_GEMINI_MODEL;
       if (model) {
         args.push("--model", model);
+      }
+      if (opts.conversation) {
+        args.push("--conversation", opts.conversation);
       }
       args.push("-p", task);
       return args;

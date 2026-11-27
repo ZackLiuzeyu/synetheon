@@ -666,14 +666,15 @@ class _ComposerState extends State<Composer> {
                       ),
                     ),
                   const Spacer(),
-                  PopupMenuButton<String>(
+                  GlassDropdownButton<String>(
                     tooltip: tr('Quick messages'),
+                    dropdownWidth: 260,
                     onSelected: (t) {
                       _text.text = t;
                       app.composerFocus.requestFocus();
                     },
-                    itemBuilder: (_) => [for (final p in _presets) PopupMenuItem(value: tr(p), child: Text(tr(p)))],
-                    child: Padding(
+                    items: [for (final p in _presets) GlassDropdownItem(value: tr(p), label: tr(p))],
+                    customButton: Padding(
                       padding: const EdgeInsets.all(6),
                       child: Text('⚡ ${tr('Quick')}', style: const TextStyle(fontSize: 12.5)),
                     ),

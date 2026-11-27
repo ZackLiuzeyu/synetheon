@@ -8,6 +8,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   buildCliArgs,
+  geminiConversationId,
+  ONE_SHOT_RULES,
   mcpServerCommand,
   ensureMcpConfigs,
   detectAgent,
@@ -203,8 +205,37 @@ describe("buildCliArgs — gemini", () => {
   });
 
   test("passes optional model flag when specified", () => {
-    const args = buildCliArgs("gemini", task, { model: "gemini-2.5-pro" });
-    expect(getFlagValue(args, "--model")).toBe("gemini-2.5-pro");
+    const args = buildCliArgs("gemini", task, { model: "gemini-4-neon-high" });
+    expect(getFlagValue(args, "--model")).toBe("gemini-4-neon-high");
+  });
+
+  test("continues a conversation when given one, and only then", () => {
+    expect(getFlagValue(buildCliArgs("gemini", task, { conversation: "7a3ff1fe-c3da-4f14" }), "--conversation")).toBe("7a3ff1fe-c3da-4f14");
+    expect(buildCliArgs("gemini", task)).not.toContain("--conversation");
+    // the prompt stays last, after every flag
+    const args = buildCliArgs("gemini", task, { conversation: "abc12345", model: "gemini-4-neon-high" });
+    expect(args.slice(-2)).toEqual(["-p", task]);
+  });
+});
+
+describe("geminiConversationId", () => {
+  test("reads the id the runtime stored in the slot snapshot", () => {
+    expect(geminiConversationId({ context_snapshot: JSON.stringify({ gemini_conversation_id: "7a3ff1fe-c3da-4f14-aa7d-99728eb4cea3" }) })).toBe("7a3ff1fe-c3da-4f14-aa7d-99728eb4cea3");
+  });
+  test("ignores missing, empty, malformed or unsafe values", () => {
+    expect(geminiConversationId({ context_snapshot: null } as any)).toBeUndefined();
+    expect(geminiConversationId({ context_snapshot: "{oops" })).toBeUndefined();
+    expect(geminiConversationId({ context_snapshot: JSON.stringify({ gemini_conversation_id: "" }) })).toBeUndefined();
+    expect(geminiConversationId({ context_snapshot: JSON.stringify({ gemini_conversation_id: "--model x" }) })).toBeUndefined();
+    expect(geminiConversationId({ context_snapshot: JSON.stringify({ gemini_conversation_id: 42 }) })).toBeUndefined();
+  });
+});
+
+describe("ONE_SHOT_RULES (Antigravity)", () => {
+  test("tell agy to end its turn instead of polling, and to use call_mcp_tool for the team", () => {
+    expect(ONE_SHOT_RULES).toContain("END YOUR TURN");
+    expect(ONE_SHOT_RULES).toContain('call_mcp_tool (ServerName "multiagents-peer")');
+    expect(ONE_SHOT_RULES).toMatch(/own send_message, manage_inbox and wait tools do NOT reach your team/);
   });
 });
 

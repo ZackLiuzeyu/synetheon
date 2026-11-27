@@ -89,11 +89,15 @@ agent 完成开题、分析、图表、稿件或代码后调用 `request_review`
 
 内核沙盒用的是 macOS Seatbelt：家目录和外接磁盘里，只有项目目录和各 CLI 自己的状态目录（~/.claude、~/.codex、~/.gemini、~/.npm、缓存等）可写；软链接绕不过去，~/.zshrc、~/.ssh 这类文件也写不了。实现见 `backend/orchestrator/confinement.ts`。
 
+## 网络代理
+
+「设置 → 网络代理」：打开后 Claude、Codex、Gemini（以及额度查询）都通过本机代理 `127.0.0.1:<端口>` 联网，端口填代理软件（Clash、V2Ray 等）的 HTTP / 混合端口；保存时会检查该端口有没有程序在监听。默认关闭；对之后启动的 agent 生效，不用重启。设置存在后端所在电脑的 `~/.multiagents/settings.json`，所以手机远程连接时改的是 Mac 上的设置。
+
 ## 登录与各 CLI
 
 App 里不需要登录任何东西：后端直接启动你电脑上的 `claude`、`codex`、`agy`，它们用的是你在终端里登录好的账号（Claude、agy 在钥匙串，Codex 在 `~/.codex/auth.json`）。终端里能用，App 里就能用；换账号也是在终端里换。
 
-Gemini（agy）和 Claude/Codex 不同：它每次只跑一轮（`agy -p`），跑完进程就退出，处于「待命」。有人给它发消息（单聊、广播、队友消息，问答模式下只算你的消息）时，后端会自动重新拉起它，所以第一次回复会慢十几秒。
+Gemini 通过 Antigravity CLI（`agy`）以常驻会话运行（`agy --input-format stream-json`，见 `backend/orchestrator/agy-driver.ts`），和 Claude 一样：你和队友的消息直接作为它的下一轮写进去，不用重新拉起；它会把一轮做完再读下一条（agy 没有轮中插话）。「打断」和换模型会让 agy 在同一对话里（`--conversation`）重启，排在后面的消息不会丢。模型名要用 `agy models` 列出的（如 `gemini-4-neon-high`、最便宜的 `gemini-3.8-flash-low`），agy 拒绝的模型会在「活动」里显示原因。如果某版 agy 的常驻会话出问题，可设 `MULTIAGENTS_AGY_ONESHOT=1` 退回「每轮一个进程、有消息再唤醒」的旧方式。
 
 ## 注意
 
@@ -111,5 +115,7 @@ flutter analyze
 flutter test                                              # 界面渲染（桌面 + 手机宽度，各标签页）与文件链接解析
 MA_SERVER=http://127.0.0.1:7900 flutter test test/api_live_test.dart   # 连真实后端的只读接口测试
 ```
+
+后端：`cd backend && HOME=$(mktemp -d) bun test`（含 `tests/gemini-agent.test.ts`：用仿真 agy 走真实 broker + 控制台，验证 Gemini 待命、被你或队友的消息唤醒、接着同一对话、回复送达）。连真实 CLI 的联测要 `MULTIAGENTS_LIVE_TESTS=1`（消耗额度）：`tests/live-gemini.test.ts` 用真实 agy，`tests/live-team.test.ts` 让 Claude（haiku）、Codex（gpt-6-luna）、Gemini（gemini-3.8-flash-low）用最便宜的模型合作完成一个小任务（约 1 分钟）。
 
 `test/render_test.dart` 支持 `MA_STATE=<state.json> MA_OUT=<目录>`，用录下来的真实状态渲染出截图检查界面。

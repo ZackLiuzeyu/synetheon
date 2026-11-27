@@ -544,10 +544,10 @@ Future<void> sendBackDialog(BuildContext context, AppController app, String sid,
   final feedback = {for (final s in candidates) s.id: TextEditingController()};
   final presets = [
     ('', tr('Keep current role')),
-    ('Worker', 'Worker (主力编写/开发)'),
-    ('Code Reviewer', 'Code Reviewer (代码与科学审查)'),
-    ('Reviewer', 'Reviewer (审稿专家)'),
-    ('QA Engineer', 'QA Engineer (质检验证)'),
+    ('Worker', tr('Worker (writes and builds)')),
+    ('Code Reviewer', tr('Code Reviewer (code and science review)')),
+    ('Reviewer', tr('Reviewer (peer review)')),
+    ('QA Engineer', tr('QA Engineer (verification)')),
   ];
   await formDialog(
     context,
@@ -1411,7 +1411,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
               children: [
                 OutlinedButton(onPressed: () => update(() => fill(p)), child: Text(tr('Edit'))),
                 OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
+                  style: AppButtons.outlinedColored(Theme.of(ctx).colorScheme.error),
                   onPressed: () async {
                     final ok = await confirmDialog(
                       ctx,
@@ -1601,6 +1601,11 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
   final port = TextEditingController(text: '${app.port}');
   final dir = TextEditingController(text: app.backendDir);
   final canLocal = app.backend.supported;
+  // The network proxy is a setting of the backend the agents run on (null: not connected, or an older backend)
+  final proxy = await loadProxySetting(app);
+  var proxyOn = proxy?.enabled ?? false;
+  final proxyPort = TextEditingController(text: '${proxy?.port ?? ''}');
+  if (!context.mounted) return;
   await formDialog(
     context,
     title: 'Settings',
@@ -1655,6 +1660,25 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
           ),
         ],
         FieldRow('Access token', TextField(controller: token, obscureText: true, decoration: dec('optional'))),
+        if (proxy != null) ...[
+          sectionLabel(ctx, 'Network proxy'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: proxyOn,
+            onChanged: (v) => update(() => proxyOn = v),
+            title: Text(tr('Use a local proxy for agents'), style: const TextStyle(fontSize: 13.5)),
+            subtitle: Text(
+              tr('Claude, Codex and Gemini (and the quota checks) go through 127.0.0.1:<port>. Applies to agents started from now on.'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          if (proxyOn)
+            FieldRow(
+              'Proxy port',
+              TextField(key: const ValueKey('proxy-port'), controller: proxyPort, keyboardType: TextInputType.number, decoration: dec('7890')),
+              hint: tr('The HTTP / mixed port of your proxy app (Clash, V2Ray…)'),
+            ),
+        ],
         sectionLabel(ctx, 'Language'),
         SegmentedButton<String>(
           segments: const [
@@ -1718,6 +1742,12 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
         throw Exception('LAN access needs an access token of at least 12 characters');
       }
       if (mode == ConnMode.remote && Uri.tryParse(url.text.trim())?.hasScheme != true) throw Exception('http://host:port');
+      if (proxy != null) {
+        final pp = int.tryParse(proxyPort.text.trim());
+        if (proxyOn && (pp == null || pp < 1 || pp > 65535)) throw Exception(tr('Proxy port must be a whole number from 1 to 65535'));
+        final port = pp ?? proxy.port;
+        if (proxyOn != proxy.enabled || port != proxy.port) await saveProxySetting(app, ProxySetting(proxyOn, port));
+      }
       await app.saveSettings(
         mode: mode,
         remoteUrl: url.text.trim(),
@@ -1747,3 +1777,34 @@ Future<void> backendLogDialog(BuildContext context, AppController app) => showDi
     ],
   ),
 );
+
+/// The backend's network proxy setting (backend shared/settings.ts).
+class ProxySetting {
+  const ProxySetting(this.enabled, this.port);
+  final bool enabled;
+  final int port;
+}
+
+/// Reads the proxy setting; null when not connected or the backend predates it.
+Future<ProxySetting?> loadProxySetting(AppController app) async {
+  if (app.api == null) return null;
+  try {
+    final r = await app.post('proxy/get', {});
+    if (r is! Map) return null;
+    return ProxySetting(r['enabled'] == true, (r['port'] as num?)?.toInt() ?? 7890);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Saves it and says what happened: on (and whether a proxy answers on that port) or off.
+Future<void> saveProxySetting(AppController app, ProxySetting p) async {
+  final r = await app.post('proxy/save', {'enabled': p.enabled, 'port': p.port});
+  if (!p.enabled) {
+    app.toast(tr('Proxy off: agents started from now on connect directly'), ToastKind.ok);
+  } else if (r is Map && r['listening'] == false) {
+    app.toast(tr('Proxy saved, but nothing is listening on 127.0.0.1:{port} — start your proxy app or check the port', {'port': p.port}), ToastKind.warn);
+  } else {
+    app.toast(tr('Proxy on: agents started from now on use 127.0.0.1:{port}', {'port': p.port}), ToastKind.ok);
+  }
+}

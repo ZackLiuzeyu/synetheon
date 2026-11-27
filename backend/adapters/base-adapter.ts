@@ -40,6 +40,9 @@ import {
 } from "../shared/reviews.ts";
 import { journalGuide } from "../shared/journals.ts";
 
+/** How long a tool call waits for the adapter's broker registration before answering anyway */
+const REGISTRATION_WAIT_MS = 15_000;
+
 const clipText = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 import type {
   AgentType,
@@ -567,6 +570,23 @@ export abstract class BaseAdapter {
   protected driverMode = false;
   /** Subclasses whose host rarely reads instructions inject team context into the first tool result. */
   protected autoStartupOnFirstCall = false;
+  /** The agent CLI that started this server (its stdio parent) */
+  protected readonly parentPid = process.ppid;
+
+  /** Whether that CLI has exited (we were re-parented, or it no longer exists) */
+  protected parentGone(): boolean {
+    if (!this.parentPid || this.parentPid === 1) return false;
+    if (process.ppid !== this.parentPid) return true;
+    try {
+      process.kill(this.parentPid, 0);
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Broker registration in progress (tool calls wait for it, see REGISTRATION_WAIT_MS) */
+  private registration: Promise<void> | null = null;
   private hasRunStartup = false;
 
   constructor(agentType: AgentType) {
@@ -660,6 +680,7 @@ export abstract class BaseAdapter {
     //    Without registration, this.myId stays null and ALL tool handlers return
     //    "Not registered with broker yet" — making every MCP call a silent no-op.
     const brokerPromise = driverMode ? this.registerDriverModePeer() : this.registerWithBroker();
+    this.registration = brokerPromise.catch(() => {});
 
     // 5. Connect MCP over stdio — blocks until parent sends `initialize`
     //    Broker registration runs concurrently with this wait.
@@ -689,13 +710,23 @@ export abstract class BaseAdapter {
       if (this.myId) {
         try {
           const result = await this.broker.unregister(this.myId);
-          if (result.denied) {
+          // Staying is only useful while the agent CLI that runs us is alive: a one-shot CLI
+          // (agy -p) exits after every turn, and a server left behind would leak a process and
+          // hold the slot's peer. Exiting lets the broker's sweep disconnect the slot.
+          if (result.denied && !this.parentGone()) {
             // Cannot disconnect yet — task not released
             this.log(`Disconnect denied: ${result.reason}`);
             this.log(`Task state: ${result.task_state}. Staying connected and polling for messages.`);
             // Restart poll loop to keep receiving messages
             this.startPollLoop();
             this.startHeartbeat();
+            // The signal often comes from a CLI that is itself exiting: look again shortly
+            setTimeout(() => {
+              if (this.parentGone()) {
+                this.log(`Agent CLI (pid ${this.parentPid}) exited — stopping`);
+                process.exit(0);
+              }
+            }, 1_500).unref?.();
             return; // Do NOT exit
           }
           this.log("Unregistered from broker");
@@ -1026,6 +1057,12 @@ export abstract class BaseAdapter {
 
     this.mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
       const { name, arguments: args } = req.params;
+      // A tool call can beat the background registration (it first spends up to 3s on a git
+      // summary); a one-shot agent such as agy calls tools seconds after it starts. Wait for it
+      // rather than answer "Not registered with broker yet".
+      if (!this.myId && this.registration) {
+        await Promise.race([this.registration, Bun.sleep(REGISTRATION_WAIT_MS)]);
+      }
       const result = await this.dispatchTool(name, args as Record<string, unknown>);
       return this.decorateResult(result);
     });
@@ -1989,6 +2026,10 @@ export abstract class BaseAdapter {
   private startHeartbeat(): void {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = setInterval(async () => {
+      if (this.parentGone()) {
+        this.log(`Agent CLI (pid ${this.parentPid}) exited — stopping`);
+        process.exit(0);
+      }
       if (this.myId) {
         try {
           await this.broker.heartbeat(this.myId);

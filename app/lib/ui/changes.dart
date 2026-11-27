@@ -256,7 +256,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
           Row(
             children: [
               OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: Palette.red),
+                style: AppButtons.outlinedColored(Palette.red),
                 onPressed: _busy
                     ? null
                     : () async {
@@ -446,38 +446,36 @@ class BranchMenu extends StatelessWidget {
       }
     }
 
-    return PopupMenuButton<VoidCallback>(
+    return GlassDropdownButton<VoidCallback>(
       tooltip: tr('Branch'),
+      dropdownWidth: 220,
       onSelected: (f) => f(),
-      itemBuilder: (_) => [
+      items: [
         if (!workspace) ...[
           for (final x in list)
-            PopupMenuItem(
+            GlassDropdownItem(
               value: () => act('Switch branch', 'switch', {'branch': x['name']}),
               enabled: x['current'] != true,
-              child: Row(
-                children: [
-                  Icon(x['current'] == true ? Icons.check : Icons.call_split, size: 15),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('${x['name']}', overflow: TextOverflow.ellipsis)),
-                ],
-              ),
+              icon: x['current'] == true ? Icons.check : Icons.call_split,
+              label: '${x['name']}',
             ),
-          PopupMenuItem(
+          GlassDropdownItem(
             value: () async {
               final name = await promptDialog(context, title: tr('New branch'), label: 'Branch name', sid: sid);
               if (name != null) await act('New branch', 'branch', {'name': name});
             },
-            child: Row(children: [const Icon(Icons.add, size: 15), const SizedBox(width: 8), Text(tr('New branch…'))]),
+            icon: Icons.add,
+            label: tr('New branch…'),
           ),
-          const PopupMenuDivider(),
         ],
-        PopupMenuItem(
+        GlassDropdownItem(
           value: () => act('Pull', 'pull'),
           enabled: upstream != null,
-          child: Row(children: [const Icon(Icons.download, size: 15), const SizedBox(width: 8), Text(tr('Pull (fast-forward only)'))]),
+          dividerBefore: !workspace,
+          icon: Icons.download,
+          label: tr('Pull (fast-forward only)'),
         ),
-        PopupMenuItem(
+        GlassDropdownItem(
           value: () async {
             final ok = await confirmDialog(
               context,
@@ -489,10 +487,11 @@ class BranchMenu extends StatelessWidget {
             if (ok) await act('Push', 'push');
           },
           enabled: hasRemote,
-          child: Row(children: [const Icon(Icons.upload, size: 15), const SizedBox(width: 8), Text(tr('Push'))]),
+          icon: Icons.upload,
+          label: tr('Push'),
         ),
       ],
-      child: Row(
+      customButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.call_split, size: 16),

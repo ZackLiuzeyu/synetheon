@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/controller.dart';
 import 'core/i18n.dart';
 import 'ui/shell.dart';
+import 'ui/style.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,56 +27,73 @@ Future<void> main() async {
   unawaited(app.notifier.init());
 }
 
-ThemeData _theme(Brightness b) {
+ThemeData appTheme(Brightness b) {
   final dark = b == Brightness.dark;
+  // pncs_app's brand colours and button styles (see ui/style.dart)
+  final seed = AppColors.primaryByDark(dark);
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xFF2F6FDE),
+        seedColor: seed,
+        primary: seed,
         brightness: b,
-        surface: dark ? const Color(0xFF0D1117) : Colors.white,
+        surface: AppColors.cardBackgroundByColor(seed, dark),
       ).copyWith(
-        primary: dark ? const Color(0xFF4C8DFF) : const Color(0xFF2F6FDE),
-        surfaceContainerLowest: dark ? const Color(0xFF010409) : const Color(0xFFF6F8FA),
-        surfaceContainerLow: dark ? const Color(0xFF161B22) : const Color(0xFFFFFFFF),
-        surfaceContainerHigh: dark ? const Color(0xFF1C2128) : const Color(0xFFF3F4F6),
-        surfaceContainerHighest: dark ? const Color(0xFF22272E) : const Color(0xFFEEF0F3),
+        surfaceContainerLowest: dark ? const Color(0xFF0E1016) : const Color(0xFFF6F8FA),
+        surfaceContainerLow: AppColors.cardBackgroundByColor(seed, dark),
+        surfaceContainerHigh: AppColors.subtleBackgroundByColor(seed, dark),
+        surfaceContainerHighest: AppColors.subtleBackgroundByColor(seed, dark),
+        error: AppColors.danger,
       );
-  final border = dark ? const Color(0xFF30363D) : const Color(0xFFD8DEE4);
+  final border = AppColors.borderColorByColor(seed, dark);
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
     dividerColor: border,
     hintColor: dark ? const Color(0xFF8B949E) : const Color(0xFF656D76),
     scaffoldBackgroundColor: scheme.surface,
-    fontFamilyFallback: const ['PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC'],
+    fontFamily: 'PingFang SC',
+    fontFamilyFallback: const ['Heiti SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'],
     visualDensity: VisualDensity.compact,
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
       filled: true,
-      fillColor: dark ? const Color(0xFF0D1117) : Colors.white,
+      fillColor: AppColors.cardBackgroundByColor(seed, dark),
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.input),
         borderSide: BorderSide(color: border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.input),
         borderSide: BorderSide(color: border),
       ),
       hintStyle: TextStyle(fontSize: 13, color: dark ? const Color(0xFF6E7681) : const Color(0xFF8C959F)),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    filledButtonTheme: FilledButtonThemeData(style: AppButtons.filled(seed)),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: AppButtons.elevated(seed)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: AppButtons.outlined(seed)),
+    textButtonTheme: TextButtonThemeData(style: AppButtons.text(seed)),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: seed,
+        selectedForegroundColor: Colors.white,
+        foregroundColor: seed,
+        side: BorderSide(color: seed, width: 1.4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-    ),
+    checkboxTheme: CheckboxThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
     dialogTheme: DialogThemeData(
-      backgroundColor: dark ? const Color(0xFF161B22) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      backgroundColor: AppColors.cardBackgroundByColor(seed, dark),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: dark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 6,
     ),
     tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 400)),
   );
@@ -118,8 +136,8 @@ class _MultiagentsAppState extends State<MultiagentsApp> {
         title: 'Troika',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: app.messengerKey,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
         themeMode: app.themeMode,
         locale: Locale(I18n.lang),
         home: app.state == null ? ConnectScreen(app: app) : Shell(app: app),

@@ -98,13 +98,15 @@ String modeLabel(String mode) {
 
 const modelSuggestions = {
   'claude': ['opus', 'sonnet', 'haiku', 'fable', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
-  'codex': ['gpt-5-codex', 'gpt-5', 'gpt-5-mini', 'o3'],
-  'gemini': ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
+  // Codex model ids as its app-server lists them (model/list)
+  'codex': ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+  // Antigravity model ids as `agy models` lists them (agy refuses any other name)
+  'gemini': ['gemini-4-neon-high', 'gemini-4-carbon-high', 'gemini-4-hydrogen-high', 'gemini-4-argon-high', 'gemini-3.8-flash-medium', 'gemini-pro-orchestrator'],
 };
 
 const effortOptions = {
   'claude': ['low', 'medium', 'high', 'xhigh', 'max'],
-  'codex': ['minimal', 'low', 'medium', 'high'],
+  'codex': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gemini': <String>[],
   'api': ['minimal', 'low', 'medium', 'high'],
 };

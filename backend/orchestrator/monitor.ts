@@ -212,6 +212,19 @@ export async function processEvent(
   onEvent: (event: AgentEvent) => void,
 ): Promise<void> {
   try {
+    // Antigravity (agy --output-format stream-json): `{event: "result", result: {usage}}` per run, no `type`
+    if (parsed.event === "result" && parsed.type === undefined) {
+      const u = parsed.result?.usage;
+      if (u) {
+        await updateTokenUsage(slotId, {
+          input: u.input_tokens ?? 0,
+          output: u.output_tokens ?? 0,
+          cacheRead: u.cache_read_tokens ?? 0,
+        }, brokerClient, "per_turn");
+      }
+      return;
+    }
+
     // Claude stream-json result event: `result` is the final text, `usage` sits at the top level
     if (parsed.type === "result") {
       onEvent({

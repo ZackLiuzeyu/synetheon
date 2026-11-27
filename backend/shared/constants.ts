@@ -164,4 +164,4 @@ export const HUMAN_SENDER_LABEL = 'The human user (reply with send_message to_id
  * feature here offers to restart it. Add an entry with each new endpoint or
  * behavior the dashboard depends on.
  */
-export const BROKER_FEATURES = ["human-target", "qa-mode", "live-activity", "graceful-restart"] as const;
+export const BROKER_FEATURES = ["human-target", "qa-mode", "live-activity", "graceful-restart", "slot-delivery-after-peer-exit"] as const;

@@ -122,3 +122,15 @@ describe("geminiActivity with Antigravity CLI", () => {
     expect(end).toMatchObject({ kind: "turn_end", title: "Turn SUCCESS" });
   });
 });
+
+describe("geminiActivity: a failed Antigravity run says why", () => {
+  test("an ERROR result carries agy's reason as an error entry", () => {
+    const items = geminiActivity({ event: "result", result: { conversation_id: "", status: "ERROR", error: "invalid model selection: model gemini-2.5-pro is not recognized" } });
+    expect(items[0]).toMatchObject({ kind: "error", detail: expect.stringContaining("gemini-2.5-pro is not recognized") });
+    expect(items[1]).toMatchObject({ kind: "turn_end", title: "Turn ERROR" });
+  });
+  test("a successful result is just the end of the turn", () => {
+    const items = geminiActivity({ event: "result", result: { status: "SUCCESS", usage: { input_tokens: 1, output_tokens: 2 } } });
+    expect(items.map((i) => i.kind)).toEqual(["turn_end"]);
+  });
+});

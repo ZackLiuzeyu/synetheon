@@ -2278,10 +2278,10 @@ $("panel-stats").addEventListener("click", (e) => {
 
 const MODEL_SUGGESTIONS = {
   claude: ["opus", "sonnet", "haiku", "fable", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"],
-  codex: ["gpt-5-codex", "gpt-5", "gpt-5-mini", "o3"],
-  gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  codex: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"],
+  gemini: ["gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-hydrogen-high", "gemini-4-argon-high", "gemini-3.8-flash-medium", "gemini-pro-orchestrator"],
 };
-const EFFORT_OPTIONS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["minimal", "low", "medium", "high"], gemini: [], api: ["minimal", "low", "medium", "high"] };
+const EFFORT_OPTIONS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh", "max"], gemini: [], api: ["minimal", "low", "medium", "high"] };
 
 // --- API providers ("Other": any OpenAI-compatible API) ---
 
@@ -3033,10 +3033,10 @@ function sendBackModal(sid, slotId) {
 
   const rolePresets = [
     { label: tr("Keep current role"), value: "" },
-    { label: "Worker (主力编写/开发)", value: "Worker" },
-    { label: "Code Reviewer (代码与科学审查)", value: "Code Reviewer" },
-    { label: "Reviewer (审稿专家)", value: "Reviewer" },
-    { label: "QA Engineer (质检验证)", value: "QA Engineer" },
+    { label: tr("Worker (writes and builds)"), value: "Worker" },
+    { label: tr("Code Reviewer (code and science review)"), value: "Code Reviewer" },
+    { label: tr("Reviewer (peer review)"), value: "Reviewer" },
+    { label: tr("QA Engineer (verification)"), value: "QA Engineer" },
   ];
 
   const agentItemsHtml = candidates.map((slot) => {

@@ -19,6 +19,21 @@ class I18n {
   /// Strings this client adds beyond the web dashboard's dictionary.
   static const Map<String, String> _extra = {
     'Reviews': '交叉审核',
+    'Network proxy': '网络代理',
+    'Use a local proxy for agents': '让 agent 通过本机代理联网',
+    'Claude, Codex and Gemini (and the quota checks) go through 127.0.0.1:<port>. Applies to agents started from now on.':
+        'Claude、Codex、Gemini（以及额度查询）都走 127.0.0.1:<端口>。对之后启动的 agent 生效。',
+    'Proxy port': '代理端口',
+    'The HTTP / mixed port of your proxy app (Clash, V2Ray…)': '代理软件（Clash、V2Ray 等）的 HTTP / 混合端口',
+    'Proxy port must be a whole number from 1 to 65535': '代理端口必须是 1–65535 的整数',
+    'Proxy off: agents started from now on connect directly': '代理已关闭：之后启动的 agent 直接联网',
+    'Proxy saved, but nothing is listening on 127.0.0.1:{port} — start your proxy app or check the port':
+        '代理已保存，但 127.0.0.1:{port} 上没有程序在监听——请打开代理软件或检查端口',
+    'Proxy on: agents started from now on use 127.0.0.1:{port}': '代理已开启：之后启动的 agent 走 127.0.0.1:{port}',
+    'Worker (writes and builds)': 'Worker（主力编写/开发）',
+    'Code Reviewer (code and science review)': 'Code Reviewer（代码与科学审查）',
+    'Reviewer (peer review)': 'Reviewer（审稿专家）',
+    'QA Engineer (verification)': 'QA Engineer（质检验证）',
     'Needs your ruling': '待你裁决',
     'Under review': '审核中',
     'Revising': '修改中',

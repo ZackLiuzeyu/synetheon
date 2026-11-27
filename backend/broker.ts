@@ -669,8 +669,10 @@ function handleSendMessage(body: SendMessageRequest): SendMessageResult {
     const slot = db.query("SELECT peer_id FROM slots WHERE id = ?").get(toSlotId) as { peer_id: string | null } | null;
     if (!slot) return { ok: false, error: `Slot ${toSlotId} not found` };
     // Slot may have no peer_id if managed by CodexDriver — message is stored
-    // with to_slot_id and picked up by pollBySlot endpoint.
-    toId = slot.peer_id ?? `__slot_${toSlotId}__`;
+    // with to_slot_id and picked up by pollBySlot endpoint. The same goes for a slot whose peer
+    // has just gone (a one-shot agent between turns): the next process in the slot reads it.
+    const peerLive = slot.peer_id && db.query("SELECT 1 FROM peers WHERE id = ?").get(slot.peer_id);
+    toId = peerLive ? slot.peer_id! : `__slot_${toSlotId}__`;
   }
 
   if (!toId) return { ok: false, error: "No target specified" };

@@ -315,7 +315,7 @@ class _KnowledgePanelState extends State<KnowledgePanel> {
                         ),
                         const SizedBox(width: 6),
                         OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: Palette.red),
+                          style: AppButtons.outlinedColored(Palette.red),
                           onPressed: () async {
                             final ok = await confirmDialog(
                               context,
@@ -411,7 +411,7 @@ class _LocksPanelState extends State<LocksPanel> {
                             ),
                             DataCell(
                               OutlinedButton(
-                                style: OutlinedButton.styleFrom(foregroundColor: Palette.red),
+                                style: AppButtons.outlinedColored(Palette.red),
                                 onPressed: () async {
                                   final ok = await confirmDialog(
                                     context,

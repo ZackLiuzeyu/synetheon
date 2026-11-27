@@ -19,6 +19,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { CodexDriver } from "./codex-driver.ts";
 import { log } from "../shared/utils.ts";
+import { proxyEnv, proxyUrl } from "../shared/settings.ts";
 
 const LOG_PREFIX = "plan-usage";
 
@@ -146,7 +147,7 @@ async function probeClaude(): Promise<PlanUsage> {
     ...command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: {} }),
     "--settings", JSON.stringify({ disableAllHooks: true }),
-  ], { cwd: tmpdir(), stdin: "pipe", stdout: "pipe", stderr: "pipe", env: process.env });
+  ], { cwd: tmpdir(), stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env, ...proxyEnv() } });
   try {
     proc.stdin.write(JSON.stringify({ type: "control_request", request_id: "plan_usage", request: { subtype: "get_usage", skip_behaviors: true } }) + "\n");
     proc.stdin.flush();
@@ -230,7 +231,7 @@ async function probeCodex(): Promise<PlanUsage> {
   if (!Bun.which(command[0]!)) return result("codex", { note: "Codex CLI is not installed." });
   let driver: CodexDriver | null = null;
   try {
-    driver = await CodexDriver.spawn(tmpdir(), process.env, { command, timeoutMs: 15_000 });
+    driver = await CodexDriver.spawn(tmpdir(), { ...process.env, ...proxyEnv() }, { command, timeoutMs: 15_000 });
     const account = await driver.request("account/read", { refreshToken: false }, 15_000)
       .catch(() => driver!.request("account/read", null, 15_000))
       .catch(() => null) as { account?: { planType?: string; type?: string } | null } | null;
@@ -303,7 +304,7 @@ export function antigravityWindows(text: string): PlanWindow[] {
 async function probeAntigravity(): Promise<PlanUsage | null> {
   const command = commandOf("MULTIAGENTS_AGY_COMMAND", ["agy"]);
   if (!Bun.which(command[0]!)) return null;
-  const proc = Bun.spawn([...command, "-p", "/usage", "--print-timeout", "45s"], { cwd: tmpdir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", env: process.env });
+  const proc = Bun.spawn([...command, "-p", "/usage", "--print-timeout", "45s"], { cwd: tmpdir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, ...proxyEnv() } });
   const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, 60_000);
   try {
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -337,6 +338,7 @@ async function probeGemini(): Promise<PlanUsage> {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${creds.access_token}` },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
+      proxy: proxyUrl() ?? undefined,
     });
     if (!res.ok) throw new Error(`Gemini ${method}: HTTP ${res.status}`);
     return await res.json() as Record<string, any>;

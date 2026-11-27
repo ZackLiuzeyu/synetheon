@@ -181,9 +181,10 @@ class _AgentCard extends StatelessWidget {
     Widget btn(String label, String kind, {Color? color, bool filled = false, bool enabled = true}) {
       final style = OutlinedButton.styleFrom(
         foregroundColor: color,
+        side: color == null ? null : BorderSide(color: color, width: 1.4),
         visualDensity: VisualDensity.compact,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.bold),
       );
       final onPressed = enabled ? () => agentAction(context, app, kind, slot) : null;
       return filled
@@ -191,7 +192,7 @@ class _AgentCard extends StatelessWidget {
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5),
+                textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.bold),
               ),
               onPressed: onPressed,
               child: Text(tr(label)),
@@ -367,34 +368,45 @@ class TeamRoster extends StatelessWidget {
                 style: const TextStyle(fontSize: 11.5),
               ),
               onTap: slot.released ? null : () => app.messageSlot(slot),
-              trailing: PopupMenuButton<String>(
+              trailing: GlassDropdownButton<String>(
                 tooltip: tr('Actions'),
                 icon: const Icon(Icons.more_horiz, size: 18),
                 onSelected: (k) => agentAction(context, app, k, slot),
-                itemBuilder: (_) => [
-                  PopupMenuItem(value: 'message', enabled: !slot.released, child: Text(tr('Message'))),
-                  slot.paused
-                      ? PopupMenuItem(value: 'resume', enabled: !slot.released, child: Text(tr('Resume')))
-                      : PopupMenuItem(value: 'pause', enabled: !slot.released, child: Text(tr('Pause'))),
-                  PopupMenuItem(value: 'settings', enabled: !slot.released, child: Text(tr('Settings (model, approvals, limit)'))),
-                  PopupMenuItem(value: 'activity', child: Text(tr('Show activity'))),
-                  PopupMenuItem(value: 'role', enabled: !slot.released, child: Text(tr('Change role'))),
-                  PopupMenuItem(value: 'rename', enabled: !slot.released, child: Text(tr('Rename'))),
-                  slot.online
-                      ? PopupMenuItem(value: 'take-offline', enabled: !slot.released, child: Text(tr('Take offline')))
-                      : PopupMenuItem(value: 'bring-online', enabled: !slot.released, child: Text(tr('Bring online'))),
-                  PopupMenuItem(value: 'sendback', enabled: !slot.released, child: Text(tr('Send back for revision'))),
-                  const PopupMenuDivider(),
-                  PopupMenuItem(value: 'release', enabled: !slot.released, child: Text(tr('Release'))),
-                  PopupMenuItem(
-                    value: 'remove',
-                    child: Text(tr('Remove'), style: const TextStyle(color: Palette.red)),
-                  ),
-                ],
+                items: agentMenuItems(slot),
               ),
             ),
           ),
       ],
     );
   }
+}
+
+/// The per-agent actions menu (agent list and its tests)
+List<GlassDropdownItem<String>> agentMenuItems(Slot slot) {
+  final live = !slot.released;
+  GlassDropdownItem<String> item(String k, String label, IconData icon, {bool enabled = true, bool divider = false, bool danger = false}) =>
+      GlassDropdownItem(
+        value: k,
+        label: tr(label),
+        icon: icon,
+        enabled: enabled,
+        dividerBefore: divider,
+        textColor: danger ? AppColors.danger : null,
+      );
+  return [
+    item('message', 'Message', Icons.chat_bubble_outline, enabled: live),
+    slot.paused
+        ? item('resume', 'Resume', Icons.play_arrow_rounded, enabled: live)
+        : item('pause', 'Pause', Icons.pause_rounded, enabled: live),
+    item('settings', 'Settings (model, approvals, limit)', Icons.tune, enabled: live),
+    item('activity', 'Show activity', Icons.timeline),
+    item('role', 'Change role', Icons.badge_outlined, enabled: live),
+    item('rename', 'Rename', Icons.edit_outlined, enabled: live),
+    slot.online
+        ? item('take-offline', 'Take offline', Icons.cloud_off_outlined, enabled: live)
+        : item('bring-online', 'Bring online', Icons.cloud_outlined, enabled: live),
+    item('sendback', 'Send back for revision', Icons.undo, enabled: live),
+    item('release', 'Release', Icons.outbox_outlined, enabled: live, divider: true),
+    item('remove', 'Remove', Icons.delete_outline, danger: true),
+  ];
 }

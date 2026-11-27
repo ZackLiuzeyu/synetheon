@@ -237,11 +237,14 @@ export function geminiActivity(event: Record<string, any>, tools = new Map<strin
       case "result": {
         const res = event.result ?? {};
         const status = res.status ?? "finished";
-        return [{
+        const end: ActivityItem = {
           kind: "turn_end",
           title: `Turn ${status}`,
           data: { usage: res.usage, duration_seconds: res.duration_seconds, num_turns: res.num_turns },
-        }];
+        };
+        // A failed run (unknown model, quota, sign-in) says why only here
+        const error = contentText(res.error);
+        return status === "ERROR" && error.trim() ? [{ kind: "error", title: "Error", detail: error }, end] : [end];
       }
       default:
         return [];

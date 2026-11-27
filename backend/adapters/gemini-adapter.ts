@@ -2,9 +2,11 @@
 /**
  * GeminiAdapter — MCP adapter for Gemini CLI instances.
  *
- * Gemini has no push capability: teammate messages reach the model inside tool
- * results ([PENDING MESSAGES], handled by BaseAdapter) and are mirrored to a
- * file-based inbox (.multiagents/inbox/<name>.md).
+ * Antigravity (`agy`). Normally driven as a stream session (orchestrator/agy-driver.ts): the
+ * orchestrator writes teammate messages to it as turns and this server runs in driver mode. In
+ * one-shot mode (MULTIAGENTS_AGY_ONESHOT=1) messages reach the model inside tool results
+ * ([PENDING MESSAGES], handled by BaseAdapter) and are mirrored to a file-based inbox
+ * (.multiagents/inbox/<name>.md).
  */
 
 import { BaseAdapter } from "./base-adapter.ts";
@@ -31,7 +33,8 @@ Teammate messages arrive inside tool results under [PENDING MESSAGES] and in you
 
 START (before any other work): set_summary → check_team_status → get_plan → query_knowledge → check_messages.
 WHILE WORKING: after every shell command or file write call check_messages and set_summary. Never go 1 minute without one of them.
-WHEN DONE: signal_done with what you built, what you tested and the results; then call check_messages every 10s — feedback will arrive.
+WHEN DONE: signal_done with what you built, what you tested and the results; then end your turn.
+ANTIGRAVITY: call these tools with call_mcp_tool (ServerName "multiagents-peer"); Antigravity's own send_message, manage_inbox and wait do not reach your team. To wait for feedback or an answer, end your turn instead of polling: new messages reach you as your next turn, in this same conversation.
 QUALITY: production-grade code; plan before coding; verify before signaling done.`;
   }
 

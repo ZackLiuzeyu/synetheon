@@ -282,7 +282,7 @@ class _ApprovalCardState extends State<_ApprovalCard> {
                 child: TextField(controller: _note, decoration: dec('Note to the agent (optional, sent with a denial)')),
               ),
               OutlinedButton(
-                style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                style: AppButtons.outlinedColored(Theme.of(context).colorScheme.error),
                 onPressed: _busy ? null : () => _decide('deny'),
                 child: Text(tr('Deny')),
               ),

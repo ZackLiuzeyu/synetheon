@@ -38,12 +38,13 @@ class TerminalPanel extends StatelessWidget {
   const TerminalPanel({super.key, required this.app});
   final AppController app;
 
-  List<PopupMenuEntry<int?>> _targets() {
+  List<GlassDropdownItem<int?>> _targets() {
     final s = app.state!;
     return [
-      PopupMenuItem<int?>(value: null, child: Text(tr('Project folder'))),
+      GlassDropdownItem<int?>(value: null, label: tr('Project folder'), icon: Icons.folder_outlined),
       for (final sl in s.slots)
-        if (sl.workspace != null) PopupMenuItem<int?>(value: sl.id, child: Text(tr('Workspace of {name}', {'name': sl.name}))),
+        if (sl.workspace != null)
+          GlassDropdownItem<int?>(value: sl.id, label: tr('Workspace of {name}', {'name': sl.name}), icon: Icons.call_split),
     ];
   }
 
@@ -60,16 +61,21 @@ class TerminalPanel extends StatelessWidget {
             ? FilledButton.icon(onPressed: () => app.openTerminal(), icon: icon, label: label)
             : IconButton(tooltip: tr('New terminal'), icon: icon, onPressed: () => app.openTerminal());
       }
-      return PopupMenuButton<int?>(
-        tooltip: tr('New terminal'),
-        onSelected: (slotId) => app.openTerminal(slotId: slotId),
-        itemBuilder: (_) => _targets(),
-        child: big
-            ? IgnorePointer(
+      return big
+          ? GlassDropdownButton<int?>(
+              tooltip: tr('New terminal'),
+              onSelected: (slotId) => app.openTerminal(slotId: slotId),
+              items: _targets(),
+              customButton: IgnorePointer(
                 child: FilledButton.icon(onPressed: () {}, icon: icon, label: label),
-              )
-            : const Padding(padding: EdgeInsets.all(8), child: icon),
-      );
+              ),
+            )
+          : GlassDropdownButton<int?>(
+              tooltip: tr('New terminal'),
+              onSelected: (slotId) => app.openTerminal(slotId: slotId),
+              items: _targets(),
+              icon: icon,
+            );
     }
 
     if (terms.isEmpty) {
