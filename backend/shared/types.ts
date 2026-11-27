@@ -461,6 +461,8 @@ export interface AgentLaunchConfig {
   approval_mode?: ApprovalMode;
   /** For agent_type "api": the configured provider's id (shared/providers.ts) */
   provider?: string;
+  /** Work in an own git worktree instead of the project folder (orchestrator/workspace.ts) */
+  isolated?: boolean;
 }
 
 /**

@@ -62,10 +62,23 @@ class SlotSettings {
   final String? lastSummary;
 }
 
+class Workspace {
+  Workspace(this.raw);
+  final Json raw;
+  String get path => raw['path'] as String? ?? '';
+  String get branch => raw['branch'] as String? ?? '';
+}
+
 class Slot {
-  Slot(this.raw) : settings = SlotSettings(_obj(raw['context_snapshot']));
+  Slot(this.raw) : settings = SlotSettings(_obj(raw['context_snapshot'])) {
+    final w = _obj(raw['context_snapshot'])['workspace'];
+    workspace = w is Map ? Workspace(w.cast()) : null;
+  }
   final Json raw;
   final SlotSettings settings;
+
+  /// The agent's own git worktree (isolated agents)
+  late final Workspace? workspace;
   int get id => _int(raw['id']) ?? 0;
   String get sessionId => raw['session_id'] as String? ?? '';
   String get agentType => raw['agent_type'] as String? ?? 'claude';

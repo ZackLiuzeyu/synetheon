@@ -23,6 +23,7 @@ import { getProvider, loadProviders } from "../shared/providers.ts";
 import { CodexDriver } from "./codex-driver.ts";
 import { parseApprovalMode } from "./activity.ts";
 import { claudeModeFor, codexPolicyFor, claudeSandboxSettings, confineCommand, confineEnabled } from "./confinement.ts";
+import { createWorkspace, agentDir, workspaceBriefing } from "./workspace.ts";
 import * as path from "node:path";
 import * as fs from "node:fs";
 
@@ -813,6 +814,23 @@ export async function launchAgent(
     },
   });
 
+  // An isolated agent gets its own checkout; the rest of the launch uses it as the project
+  let initialTask = config.initial_task;
+  if (config.isolated) {
+    let ws;
+    try {
+      ws = createWorkspace(projectDir, sessionId, slot.id, config.name);
+    } catch (err) {
+      await brokerClient.deleteSlot(slot.id).catch(() => {});
+      throw err;
+    }
+    await brokerClient.updateSlot({ id: slot.id, context_patch: { workspace: ws } });
+    log(LOG_PREFIX, `${config.name} works in ${ws.root} (branch ${ws.branch})`);
+    projectDir = ws.path;
+    await ensureMcpConfigs(projectDir, sessionId, config.agent_type);
+    initialTask = `${workspaceBriefing(ws)}\n\n${initialTask}`;
+  }
+
   if (config.file_ownership && config.file_ownership.length > 0) {
     await brokerClient.assignOwnership({
       session_id: sessionId,
@@ -849,9 +867,9 @@ export async function launchAgent(
 
   switch (config.agent_type) {
     case "api":
-      return spawnApiAgent(identity, buildTaskPrompt(identity, config.initial_task, "driver"), brokerClient);
+      return spawnApiAgent(identity, buildTaskPrompt(identity, initialTask, "driver"), brokerClient);
     case "claude": {
-      const result = await spawnClaudeAgent(identity, buildTaskPrompt(identity, config.initial_task, "driver"), brokerClient);
+      const result = await spawnClaudeAgent(identity, buildTaskPrompt(identity, initialTask, "driver"), brokerClient);
       log(LOG_PREFIX, `Launched ${config.name} (PID ${result.pid}) in slot ${slot.id}`);
       return result;
     }
@@ -860,7 +878,7 @@ export async function launchAgent(
         `You are "${config.name}", role: ${config.role}.`,
         enrichedDescription,
         "",
-        config.initial_task,
+        initialTask,
         "",
         "After completing your task:",
         "  → Call signal_done (multiagents-peer MCP tool) with proof of what you did",
@@ -869,7 +887,7 @@ export async function launchAgent(
         "Focus on completing the task first. Use multiagents-peer MCP tools for team communication only when needed.",
       ].join("\n"), brokerClient);
     default: {
-      const result = spawnProcessAgent(config.agent_type, identity, buildTaskPrompt(identity, config.initial_task, "inbox"));
+      const result = spawnProcessAgent(config.agent_type, identity, buildTaskPrompt(identity, initialTask, "inbox"));
       log(LOG_PREFIX, `Launched ${config.name} (PID ${result.pid}) in slot ${slot.id}`);
       return result;
     }
@@ -889,6 +907,8 @@ export async function relaunchIntoSlot(
   handoffTask: string,
   brokerClient: BrokerClient,
 ): Promise<LaunchResult> {
+  // An isolated agent returns to its own workspace
+  projectDir = agentDir(slot, projectDir);
   await ensureMcpConfigs(projectDir, sessionId, slot.agent_type);
 
   const identity: AgentIdentity = {

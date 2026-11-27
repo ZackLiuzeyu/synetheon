@@ -17,11 +17,14 @@ import type { BrokerClient } from "../shared/broker-client.ts";
 import { ApiError } from "./control.ts";
 import { projectRoot } from "./files.ts";
 import { realPathLoose } from "../orchestrator/confinement.ts";
+import { GENERATED, workspaceOf } from "../orchestrator/workspace.ts";
 
 const GIT_TIMEOUT_MS = 30_000;
 /** The orchestrator's own bookkeeping in the project: never listed or committed */
 const INTERNAL = ".multiagents";
 const isInternal = (p: string) => p === INTERNAL || p.startsWith(INTERNAL + "/");
+/** Files the launcher writes for the agents: hidden while untracked (the person's own copies stay visible) */
+const isGenerated = (p: string) => GENERATED.some((g) => p === g || p.startsWith(g + "/"));
 const DIFF_LIMIT = 400_000;
 
 interface GitResult { code: number; out: string; err: string }
@@ -94,7 +97,7 @@ export async function gitStatus(root: string) {
     const p = toProject(root, info.top, entry.slice(3));
     let from: string | undefined;
     if (x === "R" || x === "C") from = toProject(root, info.top, parts[++i] ?? "") ?? undefined;
-    if (!p || isInternal(p)) continue;
+    if (!p || isInternal(p) || (x === "?" && isGenerated(p))) continue;
     files.set(p, { path: p, ...(from ? { from } : {}), status: statusName(x, y), staged: x !== " " && x !== "?", additions: null, deletions: null, binary: false });
   }
   // Line counts: tracked files against HEAD (or the index in a repo without commits)
@@ -185,7 +188,8 @@ async function gitCommit(root: string, message: unknown, paths: unknown): Promis
   if (!info) throw new ApiError("The project is not a git repository");
   const picked = Array.isArray(paths) && paths.length ? paths.map((p) => relInside(root, p)).filter((p) => !isInternal(p)) : ["."];
   if (!picked.length) throw new ApiError("Nothing to commit");
-  const rels = [...picked, `:(exclude)${INTERNAL}`];
+  const untrackedGenerated = (await git(root, ["ls-files", "--others", "--exclude-standard", "--", ...GENERATED], [0])).out.split("\n").filter(Boolean);
+  const rels = [...picked, `:(exclude)${INTERNAL}`, ...untrackedGenerated.map((p) => `:(exclude)${p}`)];
   await git(root, ["add", "-A", "--", ...rels]);
   const staged = await git(root, ["diff", "--cached", "--quiet", "--", ...rels], [0, 1]);
   if (staged.code === 0) throw new ApiError("Nothing to commit");
@@ -200,18 +204,30 @@ async function gitInit(root: string): Promise<{ message: string }> {
   return { message: "Initialized a git repository in the project" };
 }
 
+/** The session's project folder, or with a slot id the agent's own workspace. */
+async function rootFor(broker: BrokerClient, sessionId: string | null, slotId: unknown): Promise<string> {
+  const project = await projectRoot(broker, sessionId);
+  if (slotId === null || slotId === undefined || slotId === "") return project;
+  const id = Number(slotId);
+  const slot = Number.isInteger(id) ? await broker.getSlot(id).catch(() => null) : null;
+  if (!slot || slot.session_id !== sessionId) throw new ApiError(`Agent slot ${String(slotId)} is not part of session "${sessionId}"`, 404);
+  const ws = workspaceOf(slot);
+  if (!ws || !fs.existsSync(ws.path)) throw new ApiError(`${slot.display_name ?? `Slot ${id}`} has no workspace`, 404);
+  return fs.realpathSync(ws.path);
+}
+
 /** Dispatch /api/git/<op>. */
 export async function handleGit(broker: BrokerClient, op: string, req: Request, url: URL): Promise<Response> {
   const ok = (result: unknown) => Response.json({ ok: true, result });
   if (req.method === "GET") {
-    const root = await projectRoot(broker, url.searchParams.get("session_id"));
+    const root = await rootFor(broker, url.searchParams.get("session_id"), url.searchParams.get("slot_id"));
     if (op === "status") return ok(await gitStatus(root));
     if (op === "diff") return ok(await gitDiff(root, url.searchParams.get("path") ?? ""));
     throw new ApiError(`Unknown git query "${op}"`, 404);
   }
   let body: Record<string, unknown>;
   try { body = (await req.json()) as Record<string, unknown>; } catch { throw new ApiError("Body must be JSON"); }
-  const root = await projectRoot(broker, typeof body.session_id === "string" ? body.session_id : null);
+  const root = await rootFor(broker, typeof body.session_id === "string" ? body.session_id : null, body.slot_id);
   switch (op) {
     case "discard": return ok(await gitDiscard(root, body.paths));
     case "commit": return ok(await gitCommit(root, body.message, body.paths));

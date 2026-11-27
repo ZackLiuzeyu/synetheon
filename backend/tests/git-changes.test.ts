@@ -20,10 +20,10 @@ async function call(op: string, opts: { query?: Record<string, string>; body?: R
   const url = new URL(`http://x/api/git/${op}`);
   for (const [k, v] of Object.entries({ session_id: "s", ...(opts.query ?? {}) })) url.searchParams.set(k, v);
   const req = opts.body
-    ? new Request(url, { method: "POST", body: JSON.stringify({ session_id: "s", ...opts.body }) })
-    : new Request(url);
+    ? new Request(url.toString(), { method: "POST", body: JSON.stringify({ session_id: "s", ...opts.body }) })
+    : new Request(url.toString());
   try {
-    return { ok: true, ...(await (await handleGit(brokerFor(project), op, req, url)).json()) };
+    return { ok: true, ...((await (await handleGit(brokerFor(project), op, req, url)).json()) as any) };
   } catch (e: any) {
     return { ok: false, error: e.message, status: e.status };
   }

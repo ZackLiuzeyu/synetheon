@@ -6,6 +6,7 @@ import '../core/controller.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'activity.dart' show DiffView, unifiedDiff;
+import 'agents.dart' show mergeWorkspaceAction;
 import 'dialogs.dart';
 import 'widgets.dart';
 
@@ -64,6 +65,63 @@ class _ChangesPanelState extends State<ChangesPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final picker = _picker(context);
+    final content = _body(context);
+    return picker == null
+        ? content
+        : Column(
+            children: [
+              picker,
+              Expanded(child: content),
+            ],
+          );
+  }
+
+  Widget? _picker(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = app.state!;
+    // Which checkout: the main folder or one isolated agent's workspace
+    final isolated = [
+      for (final sl in s.slots)
+        if (sl.workspace != null) sl,
+    ];
+    if (app.changesSlot != null && !isolated.any((sl) => sl.id == app.changesSlot)) app.changesSlot = null;
+    final scopeSlot = s.slotById(app.changesSlot);
+    return isolated.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            child: Row(
+              children: [
+                Text(tr('Showing'), style: TextStyle(fontSize: 12.5, color: theme.hintColor)),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 280,
+                  child: boxed(
+                    context,
+                    Pick<int?>(
+                      value: app.changesSlot,
+                      items: [
+                        (null, tr('Main project folder')),
+                        for (final sl in isolated) (sl.id, tr('Workspace of {name}', {'name': sl.name})),
+                      ],
+                      onChanged: (v) => app.showChanges(v),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (scopeSlot != null)
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.merge, size: 16),
+                    label: Text(tr('Merge into main folder')),
+                    onPressed: _busy ? null : () => mergeWorkspaceAction(context, app, scopeSlot),
+                  ),
+              ],
+            ),
+          );
+  }
+
+  Widget _body(BuildContext context) {
     final theme = Theme.of(context);
     final s = app.state!;
     if (_sid != s.sessionId) {
@@ -201,7 +259,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
                           confirmLabel: 'Discard',
                           danger: true,
                         );
-                        if (ok) await _act('Discard', () => app.post('git/discard', {'session_id': s.sessionId, 'paths': target}));
+                        if (ok) await _act('Discard', () => app.post('git/discard', {...app.gitScope, 'paths': target}));
                       },
                 child: Text(_selected.isEmpty ? tr('Discard all') : tr('Discard selected')),
               ),
@@ -214,7 +272,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
                         if (_message.text.trim().isEmpty) return app.toast(tr('A commit message is required'), ToastKind.warn);
                         await _act(
                           'Commit',
-                          () => app.post('git/commit', {'session_id': s.sessionId, 'message': _message.text.trim(), 'paths': target}),
+                          () => app.post('git/commit', {...app.gitScope, 'message': _message.text.trim(), 'paths': target}),
                         );
                         if (app.changesCount == 0 || _selected.isEmpty) _message.clear();
                       },

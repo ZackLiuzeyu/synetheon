@@ -31,6 +31,7 @@ import { getGuide, formatTopicList, type GuideTopic } from "./guide.ts";
 import { monitorProcess, monitorCodexDriver, monitorClaudeDriver, clearSlotTracking, clearAllTracking, type AgentEvent } from "./monitor.ts";
 import { deliverPendingMessages, launchedSettings, type DriverSlot } from "./delivery.ts";
 import { confineEnabled, outsideTargets, outsideApprovalKey, claudeModeFor, codexPolicyFor } from "./confinement.ts";
+import { agentDir } from "./workspace.ts";
 import { RespawnGuard } from "./respawn-guard.ts";
 import type { CodexDriver } from "./codex-driver.ts";
 import type { ClaudeSession } from "./claude-driver.ts";
@@ -242,24 +243,24 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
       }
       // Confinement: anything outside the project is the person's call, in every approval mode
       const conf = await confinementOf(sessionId, brokerClient);
+      const confSlot = conf.on ? await brokerClient.getSlot(slotId).catch(() => null) : null;
+      // An isolated agent's boundary is its own workspace
+      const boundary = agentDir(confSlot, conf.projectDir);
       if (conf.on) {
-        const outside = outsideTargets(req.toolName, req.input, conf.projectDir);
+        const outside = outsideTargets(req.toolName, req.input, boundary);
         if (outside.length) {
           const keys = outside.map(outsideApprovalKey);
           if (!keys.every((k) => alwaysAllowed.has(k))) {
             const outcome = await ask(req.toolName, `Outside the project · ${describeTool(req.toolName, req.input)}`, { ...req.input, outside_project: outside });
             if (!outcome.allowed) {
-              return { behavior: "deny", message: `This is outside the project directory (${conf.projectDir}) and a person denied it${outcome.note && outcome.note !== "cancelled" ? `: ${outcome.note}` : "."} Stay inside the project.` };
+              return { behavior: "deny", message: `This is outside the project directory (${boundary}) and a person denied it${outcome.note && outcome.note !== "cancelled" ? `: ${outcome.note}` : "."} Stay inside the project.` };
             }
             if (outcome.always) keys.forEach((k) => alwaysAllowed.add(k));
           }
           return { behavior: "allow" };
         }
         // Inside the project "Fully autonomous" asks nobody (the CLI runs in default mode under confinement)
-        if (!qa) {
-          const slot = await brokerClient.getSlot(slotId).catch(() => null);
-          if (slot && slotSettings(slot).approvalMode === "bypass") return { behavior: "allow" };
-        }
+        if (!qa && confSlot && slotSettings(confSlot).approvalMode === "bypass") return { behavior: "allow" };
       }
       if (qa) return { behavior: "allow" };
       const key = approvalKey(req.toolName, req.input);
@@ -849,6 +850,7 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
               model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-5' (codex), 'gemini-2.5-pro' (gemini). Default: the CLI's default." },
               effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex minimal|low|medium|high." },
               approval_mode: { type: "string", enum: ["bypass", "auto", "accept_edits", "ask"], description: "Who approves tool calls: bypass (never ask, default), auto (the CLI's reviewer; risky calls go to a person), accept_edits (edits pass, the rest asks), ask (a person approves every call). Gemini supports only bypass." },
+        isolated: { type: "boolean", description: "Give the agent its own git worktree (branch troika/…) instead of the shared project folder; a person merges its work. Needs a git repository with a commit." },
             },
             required: ["agent_type", "name", "role", "role_description", "initial_task"],
           },
@@ -925,6 +927,7 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
         model: { type: "string", description: "Model for this agent, e.g. 'opus' / 'sonnet' (claude), 'gpt-5' (codex), 'gemini-2.5-pro' (gemini). Default: the CLI's default." },
         effort: { type: "string", description: "Reasoning effort: claude low|medium|high|xhigh|max, codex minimal|low|medium|high." },
         approval_mode: { type: "string", enum: ["bypass", "auto", "accept_edits", "ask"], description: "Who approves tool calls: bypass (never ask, default), auto (the CLI's reviewer; risky calls go to a person), accept_edits (edits pass, the rest asks), ask (a person approves every call). Gemini supports only bypass." },
+        isolated: { type: "boolean", description: "Give the agent its own git worktree (branch troika/…) instead of the shared project folder; a person merges its work. Needs a git repository with a commit." },
       },
       required: ["session_id", "agent_type", "name", "role", "role_description", "initial_task"],
     },
@@ -1340,7 +1343,8 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
 
       // ---- add_agent ----
       case "add_agent": {
-        const { session_id, agent_type, name: agentName, role, role_description, initial_task, file_ownership, model, effort, approval_mode, provider } = args as {
+        const { session_id, agent_type, name: agentName, role, role_description, initial_task, file_ownership, model, effort, approval_mode, provider, isolated } = args as {
+          isolated?: boolean;
           session_id: string;
           agent_type: "claude" | "codex" | "gemini" | "api";
           provider?: string;
@@ -1371,6 +1375,7 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
           effort,
           approval_mode,
           provider,
+          ...(isolated ? { isolated: true } : {}),
         };
 
         const result = await launchAgent(session_id, session.project_dir, config, brokerClient);

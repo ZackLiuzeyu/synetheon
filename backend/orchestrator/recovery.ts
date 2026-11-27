@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { codexPolicyFor, confineEnabled } from "./confinement.ts";
+import { agentDir } from "./workspace.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
 import type { AgentEvent } from "./monitor.ts";
 import type { CodexDriver } from "./codex-driver.ts";
@@ -203,6 +204,8 @@ export async function respawnAgent(
   // Codex: re-attach to the previous thread so the full conversation history
   // survives the crash; fall back to a fresh thread if the app-server lost it.
   if (slot.agent_type === "codex") {
+    // An isolated agent resumes in its own workspace
+    projectDir = agentDir(slot, projectDir);
     const { CodexDriver: CD } = await import("./codex-driver.ts");
     const fs = await import("node:fs");
     const path = await import("node:path");

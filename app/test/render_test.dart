@@ -77,6 +77,7 @@ const _sample = {
       'output_tokens': 0,
       'cache_read_tokens': 0,
       'cost_usd': 0,
+      'context_snapshot': '{"workspace":{"path":"/tmp/wt/2-reviewer/paper","root":"/tmp/wt/2-reviewer","branch":"troika/demo/2-reviewer","base":"abc"}}',
     },
   ],
   'messages': [

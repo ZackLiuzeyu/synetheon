@@ -674,6 +674,7 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
   final task = TextEditingController(), own = TextEditingController(), model = TextEditingController();
   var effort = '';
   var mode = 'bypass';
+  var isolated = false;
   var provider = app.providers.isNotEmpty ? app.providers.first.id : '';
   await formDialog(
     context,
@@ -709,6 +710,20 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
           TextField(controller: task, minLines: 4, maxLines: 10, decoration: dec('What should this agent do first?')),
         ),
         FieldRow('File ownership', TextField(controller: own, decoration: dec('optional: src/api/**, tests/**'))),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: isolated,
+          onChanged: (v) => update(() => isolated = v ?? false),
+          title: Text(tr('Own workspace (git worktree)'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            tr(
+              'Works in its own copy on its own branch, so parallel agents never overwrite each other; you merge its work. Needs a git repository with a commit.',
+            ),
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
         sectionLabel(ctx, 'Model & approvals'),
         ModelFields(
           app: app,
@@ -752,6 +767,7 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
         'approval_mode': mode,
         if (effort.isNotEmpty) 'effort': effort,
         if (type == 'api') 'provider': provider,
+        if (isolated) 'isolated': true,
       });
       app.toast(tr((r as Map?)?['message'] as String? ?? 'Agent launched'), ToastKind.ok);
     },
@@ -842,6 +858,7 @@ class _TeamAgent {
   String type;
   String mode;
   String provider;
+  bool isolated = false;
   final TextEditingController name, role, model, task;
 
   Json toDraft() => {
@@ -1058,6 +1075,17 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
               decoration: dec('Agent-specific task (optional — the team goal is shared with everyone)'),
               onChanged: (_) => changed(),
             ),
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: a.isolated,
+              onChanged: (v) => update(() {
+                a.isolated = v ?? false;
+                changed();
+              }),
+              title: Text(tr('Own workspace (git worktree)'), style: const TextStyle(fontSize: 12.5)),
+            ),
           ],
         ),
       );
@@ -1204,6 +1232,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
             'role': a.role.text.trim(),
             'initial_task': a.task.text.trim(),
             'approval_mode': a.type == 'gemini' ? 'bypass' : a.mode,
+            if (a.isolated) 'isolated': true,
             if (a.model.text.trim().isNotEmpty) 'model': a.model.text.trim(),
             if (a.type == 'api') 'provider': a.provider,
           },

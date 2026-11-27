@@ -23,6 +23,38 @@ List<Widget> settingsBadges(Slot slot) {
   ];
 }
 
+/// Bring an isolated agent's work into the main folder (as uncommitted changes there).
+Future<void> mergeWorkspaceAction(BuildContext context, AppController app, Slot slot) async {
+  final sid = app.requireSid();
+  if (sid == null) return;
+  final ok = await confirmDialog(
+    context,
+    title: tr('Merge the work of {name}?', {'name': slot.name}),
+    sid: sid,
+    message: tr(
+      "Its changes arrive in the main project folder as uncommitted changes, for you to review and commit in Changes. Files you are editing yourself are never overwritten: the merge stops instead.",
+    ),
+    confirmLabel: 'Merge',
+  );
+  if (!ok) return;
+  final r = await app.run('Merge', () => app.post('workspace/merge', {'session_id': sid, 'slot_id': slot.id}));
+  if (r != null) app.showChanges(null);
+}
+
+Future<void> removeWorkspaceAction(BuildContext context, AppController app, Slot slot) async {
+  final sid = app.requireSid();
+  if (sid == null) return;
+  final ok = await confirmDialog(
+    context,
+    title: tr('Delete the workspace of {name}?', {'name': slot.name}),
+    sid: sid,
+    message: tr('Its checkout and branch are deleted. Work that was not merged is lost.'),
+    confirmLabel: 'Delete workspace',
+    danger: true,
+  );
+  if (ok) await app.run('Delete workspace', () => app.post('workspace/remove', {'session_id': sid, 'slot_id': slot.id}));
+}
+
 Future<void> agentAction(BuildContext context, AppController app, String kind, Slot slot) async {
   final sid = app.requireSid();
   if (sid == null) return;
@@ -54,6 +86,12 @@ Future<void> agentAction(BuildContext context, AppController app, String kind, S
       await settingsDialog(context, app, sid, slot);
     case 'activity':
       app.showActivity(slot);
+    case 'changes':
+      app.showChanges(slot.id);
+    case 'merge':
+      await mergeWorkspaceAction(context, app, slot);
+    case 'remove-workspace':
+      await removeWorkspaceAction(context, app, slot);
     case 'sendback':
       await sendBackDialog(context, app, sid, slot.id);
     case 'release':
@@ -159,8 +197,15 @@ class _AgentCard extends StatelessWidget {
           : OutlinedButton(style: style, onPressed: onPressed, child: Text(tr(label)));
     }
 
+    final wsActions = slot.workspace == null
+        ? <Widget>[]
+        : [
+            btn('Changes', 'changes'),
+            btn('Merge', 'merge', color: Palette.green),
+            if (slot.released || !slot.online) btn('Delete workspace', 'remove-workspace', color: Palette.red),
+          ];
     final actions = slot.released || archived
-        ? [btn(slot.released ? 'Delete' : 'Remove', 'remove', color: Palette.red, enabled: !archived)]
+        ? [...wsActions, btn(slot.released ? 'Delete' : 'Remove', 'remove', color: Palette.red, enabled: !archived)]
         : [
             slot.online
                 ? btn('Take offline', 'take-offline', color: Palette.yellow)
@@ -173,6 +218,7 @@ class _AgentCard extends StatelessWidget {
             btn('Rename', 'rename'),
             if (reviewable) btn('Send Back', 'sendback', color: Palette.yellow),
             btn('Release', 'release', color: slot.taskState == 'approved' ? Palette.green : null),
+            ...wsActions,
             btn('Remove', 'remove', color: Palette.red),
           ];
 
@@ -212,6 +258,12 @@ class _AgentCard extends StatelessWidget {
             children: [
               taskBadge(slot.taskState),
               if (slot.paused) Badge2(tr('paused'), color: Palette.yellow),
+              if (slot.workspace != null)
+                Badge2(
+                  tr('own workspace'),
+                  color: Palette.cyan,
+                  tooltip: '${tr('Branch')}: ${slot.workspace!.branch}\n${slot.workspace!.path}',
+                ),
               if (s.managedSlots.contains(slot.id))
                 Badge2(tr('managed here'), color: Palette.blue, tooltip: tr('This dashboard launched and supervises the agent process')),
               ...settingsBadges(slot),

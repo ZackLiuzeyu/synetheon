@@ -16,6 +16,7 @@ import { callOrchestratorTool, restartBroker, missingBrokerFeatures, ensureSlotA
 import { controlSession, broadcastToTeam } from "../orchestrator/session-control.ts";
 import { detectAgent } from "../orchestrator/launcher.ts";
 import { HUMAN_SENDER } from "../shared/constants.ts";
+import { workspaceOf, mergeWorkspace, removeWorkspace } from "../orchestrator/workspace.ts";
 import { loadProviders, getProvider, saveProvider, deleteProvider, maskProvider, fetchProviderModels, normalizeBaseUrl, type ApiProvider } from "../shared/providers.ts";
 
 /** Sender id of everything a person does from the browser. */
@@ -166,6 +167,7 @@ function parseAgentConfig(raw: unknown, index: number): AgentLaunchConfig {
     ...(settings.effort ? { effort: settings.effort } : {}),
     ...(settings.approval_mode ? { approval_mode: settings.approval_mode } : {}),
     ...(provider ? { provider } : {}),
+    ...(a.isolated === true ? { isolated: true } : {}),
   };
 }
 
@@ -340,7 +342,11 @@ const handlers: Record<string, Handler> = {
   async "session/delete"(ctx, body) {
     const session = await requireSession(ctx, body);
     if (body.confirm !== session.id) throw new ApiError("Type the session id to confirm deletion");
-    return await tool("delete_session", { session_id: session.id });
+    // The agents' own checkouts go with the session
+    const workspaces = (await ctx.broker.listSlots(session.id)).map(workspaceOf).filter((w) => w !== null);
+    const result = await tool("delete_session", { session_id: session.id });
+    for (const ws of workspaces) { try { removeWorkspace(ws); } catch { /* already gone */ } }
+    return result;
   },
 
   /**
@@ -635,6 +641,30 @@ const handlers: Record<string, Handler> = {
       ? " The model applies when the agent next starts."
       : slot.agent_type === "claude" && patch.effort !== undefined ? " Effort applies when the agent next starts." : "";
     return { message: `Updated ${slot.display_name ?? `slot ${slot.id}`}.${live}` };
+  },
+
+  /** Bring an isolated agent's work into the main folder as uncommitted changes. */
+  async "workspace/merge"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const slot = await requireSlot(ctx, session, body);
+    const ws = workspaceOf(slot);
+    if (!ws) throw new ApiError(`${slot.display_name ?? `Slot ${slot.id}`} works in the shared project folder`);
+    let r;
+    try { r = mergeWorkspace(ws, slot.display_name ?? `slot ${slot.id}`); } catch (e) { throw new ApiError(e instanceof Error ? e.message : String(e), 409); }
+    await ctx.broker.updateSlot({ id: slot.id, context_patch: { workspace: r.workspace } });
+    return { message: r.message, files: r.files, conflicts: r.conflicts, ...(r.conflicts.length ? { warning: "Resolve the conflicts in the main folder" } : {}) };
+  },
+
+  /** Delete an isolated agent's checkout and branch (its unmerged work is lost). */
+  async "workspace/remove"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const slot = await requireSlot(ctx, session, body);
+    const ws = workspaceOf(slot);
+    if (!ws) throw new ApiError("This agent has no workspace");
+    if (slot.status === "connected" && slot.task_state !== "released") throw new ApiError("Release or take the agent offline first: it is still working in the workspace");
+    removeWorkspace(ws);
+    await ctx.broker.updateSlot({ id: slot.id, context_patch: { workspace: null } });
+    return { message: `Removed the workspace of ${slot.display_name ?? `slot ${slot.id}`}` };
   },
 
   /** Usage limits: an agent over its limit, or every agent of a session over the session limit, is paused. */

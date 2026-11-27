@@ -208,6 +208,7 @@ class AppController extends ChangeNotifier {
     git = null;
     gitError = null;
     gitDiffs.clear();
+    changesSlot = null;
     composerTo = 'all';
   }
 
@@ -382,6 +383,18 @@ class AppController extends ChangeNotifier {
   // --- Git changes of the project (Changes tab) ---
   Json? git;
   String? gitError;
+
+  /// The checkout the Changes tab shows: null = the main folder, else an agent's workspace
+  int? changesSlot;
+
+  void showChanges(int? slotId) {
+    changesSlot = slotId;
+    git = null;
+    gitDiffs.clear();
+    setTab('changes');
+  }
+
+  Map<String, Object?> get gitScope => {'session_id': sid, if (changesSlot != null) 'slot_id': changesSlot};
   bool _gitLoading = false;
   DateTime _gitAt = DateTime(0);
   final gitDiffs = <String, Json>{};
@@ -394,7 +407,9 @@ class AppController extends ChangeNotifier {
     _gitLoading = true;
     _gitAt = DateTime.now();
     try {
-      final r = await api!.get('/api/git/status', {'session_id': s});
+      final scope = changesSlot;
+      final r = await api!.get('/api/git/status', gitScope);
+      if (scope != changesSlot) return;
       if (s != sid) return;
       final changed = jsonEncode(r) != jsonEncode(git);
       git = (r as Map).cast();
@@ -418,7 +433,7 @@ class AppController extends ChangeNotifier {
     if (hit != null) return hit;
     final s = sid;
     if (s == null || api == null) return null;
-    final r = ((await api!.get('/api/git/diff', {'session_id': s, 'path': path})) as Map).cast<String, dynamic>();
+    final r = ((await api!.get('/api/git/diff', {...gitScope, 'path': path})) as Map).cast<String, dynamic>();
     if (s == sid) gitDiffs[path] = r;
     return r;
   }
