@@ -20,6 +20,7 @@ import type { PlanState } from "../shared/broker-client.ts";
 import { configureRuntime, ensureBroker, startBackgroundLoops, shutdownRuntime, isManagedSession, managedSlotIds, missingBrokerFeatures, restartBroker, brokerIsIdle } from "../orchestrator/runtime.ts";
 import { handleFs } from "./files.ts";
 import { handleGit } from "./git.ts";
+import { termRequest, termOpen, termMessage, termClose, type TermData } from "./terminal.ts";
 import { getPlanUsage } from "../orchestrator/plan-usage.ts";
 import { handleControl, exportSession, listActivity, awaitingHuman, ApiError, CONTROL_ACTIONS, HUMAN_ID, type ControlContext } from "./control.ts";
 
@@ -345,11 +346,23 @@ const server = Bun.serve({
   async fetch(req, server) {
     const url = new URL(req.url);
 
-    if ((url.pathname === "/ws" || url.pathname.startsWith("/api/")) && !authorized(req, url)) {
+    if ((url.pathname === "/ws" || url.pathname.startsWith("/ws/") || url.pathname.startsWith("/api/")) && !authorized(req, url)) {
       return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
     // WebSocket upgrade
+    // Built-in terminal: a shell in the project folder or an agent's workspace
+    if (url.pathname === "/ws/term") {
+      let data: TermData;
+      try {
+        data = await termRequest(broker, url);
+      } catch (e) {
+        return apiError(e);
+      }
+      if (server.upgrade(req, { data } as any)) return undefined as any;
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    }
+
     if (url.pathname === "/ws") {
       const upgraded = server.upgrade(req);
       if (!upgraded) {
@@ -507,6 +520,7 @@ const server = Bun.serve({
 
   websocket: {
     open(ws) {
+      if ((ws.data as TermData | undefined)?.kind === "term") return termOpen(ws as any);
       wsClients.add(ws);
       // Send current state immediately on connect
       if (currentState) {
@@ -514,12 +528,14 @@ const server = Bun.serve({
       }
     },
     message(ws, msg) {
+      if ((ws.data as TermData | undefined)?.kind === "term") return termMessage(ws as any, msg as string | Buffer);
       // Handle ping/pong for keepalive
       if (msg === "ping") {
         ws.send("pong");
       }
     },
     close(ws) {
+      if ((ws.data as TermData | undefined)?.kind === "term") return termClose(ws as any);
       wsClients.delete(ws);
     },
   },

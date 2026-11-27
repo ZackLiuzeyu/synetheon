@@ -88,6 +88,8 @@ Future<void> agentAction(BuildContext context, AppController app, String kind, S
       app.showActivity(slot);
     case 'changes':
       app.showChanges(slot.id);
+    case 'terminal':
+      app.openTerminal(slotId: slot.id);
     case 'merge':
       await mergeWorkspaceAction(context, app, slot);
     case 'remove-workspace':
@@ -201,6 +203,7 @@ class _AgentCard extends StatelessWidget {
         ? <Widget>[]
         : [
             btn('Changes', 'changes'),
+            btn('Terminal', 'terminal'),
             btn('Merge', 'merge', color: Palette.green),
             if (slot.released || !slot.online) btn('Delete workspace', 'remove-workspace', color: Palette.red),
           ];

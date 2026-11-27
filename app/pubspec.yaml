@@ -43,6 +43,7 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   path_provider: ^2.1.6
   flutter_local_notifications: ^23.0.4
+  xterm: ^4.0.0
 
 dev_dependencies:
   flutter_test:

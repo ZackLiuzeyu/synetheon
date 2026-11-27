@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:multiagents_app/core/api.dart';
 import 'package:multiagents_app/core/models.dart';
+import 'package:multiagents_app/core/terminals.dart';
 
 void main() {
   final server = Platform.environment['MA_SERVER'];
@@ -53,6 +54,20 @@ void main() {
     final r = await api.get('/api/fs/list', {'session_id': sid, 'path': ''}) as Map;
     expect(r['entries'], isA<List>());
     await expectLater(api.get('/api/fs/list', {'session_id': sid, 'path': '../../..'}), throwsA(isA<ApiException>()));
+  }, skip: skip);
+
+  test('a terminal: keystrokes reach the shell and its output (with Chinese) lands in the buffer', () async {
+    final sid = Platform.environment['MA_SESSION'];
+    if (sid == null) return;
+    final t = TermSession(title: 't', slotId: null)..connect(api, sid);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    t.terminal.textInput('echo 终端_\$((6*7))\r');
+    final until = DateTime.now().add(const Duration(seconds: 12));
+    while (!t.terminal.buffer.getText().contains('终端_42') && DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(t.terminal.buffer.getText(), contains('终端_42'));
+    t.close();
   }, skip: skip);
 
   test('unreachable server maps to a friendly error', () async {

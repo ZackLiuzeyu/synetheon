@@ -205,7 +205,7 @@ async function gitInit(root: string): Promise<{ message: string }> {
 }
 
 /** The session's project folder, or with a slot id the agent's own workspace. */
-async function rootFor(broker: BrokerClient, sessionId: string | null, slotId: unknown): Promise<string> {
+export async function rootFor(broker: BrokerClient, sessionId: string | null, slotId: unknown): Promise<string> {
   const project = await projectRoot(broker, sessionId);
   if (slotId === null || slotId === undefined || slotId === "") return project;
   const id = Number(slotId);

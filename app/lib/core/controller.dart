@@ -13,12 +13,13 @@ import 'backend.dart';
 import 'i18n.dart';
 import 'models.dart';
 import 'notify.dart';
+import 'terminals.dart';
 
 enum ConnMode { local, remote }
 
 enum WsStatus { connecting, live, reconnecting }
 
-const kTabs = ['chat', 'activity', 'changes', 'agents', 'plan', 'knowledge', 'files', 'stats'];
+const kTabs = ['chat', 'activity', 'changes', 'terminal', 'agents', 'plan', 'knowledge', 'files', 'stats'];
 
 class AppController extends ChangeNotifier {
   AppController(this.prefs) {
@@ -209,6 +210,8 @@ class AppController extends ChangeNotifier {
     gitError = null;
     gitDiffs.clear();
     changesSlot = null;
+    // A terminal belongs to its session's folder
+    _closeAllTerminals();
     composerTo = 'all';
   }
 
@@ -380,6 +383,37 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  // --- Terminals (Terminal tab) ---
+  final terminals = <TermSession>[];
+  int activeTerminal = 0;
+
+  /// Open a shell in the project folder, or with [slotId] in that agent's workspace.
+  void openTerminal({int? slotId}) {
+    final s = sid;
+    if (s == null || api == null) return;
+    final slot = state?.slotById(slotId);
+    final t = TermSession(title: slot == null ? tr('Project folder') : slot.name, slotId: slotId)..onChange = notifyListeners;
+    t.connect(api!, s);
+    terminals.add(t);
+    activeTerminal = terminals.length - 1;
+    setTab('terminal');
+  }
+
+  void closeTerminal(int i) {
+    if (i < 0 || i >= terminals.length) return;
+    terminals.removeAt(i).close();
+    activeTerminal = activeTerminal.clamp(0, terminals.isEmpty ? 0 : terminals.length - 1);
+    notifyListeners();
+  }
+
+  void _closeAllTerminals() {
+    for (final t in terminals) {
+      t.close();
+    }
+    terminals.clear();
+    activeTerminal = 0;
+  }
+
   // --- Git changes of the project (Changes tab) ---
   Json? git;
   String? gitError;
@@ -541,6 +575,7 @@ class AppController extends ChangeNotifier {
     _activityPoll?.cancel();
     _clock?.cancel();
     _gitPoll?.cancel();
+    _closeAllTerminals();
     if (backend.status == BackendStatus.running) await backend.stop();
   }
 }

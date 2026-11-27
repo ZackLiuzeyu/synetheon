@@ -14,6 +14,7 @@ import 'chat.dart';
 import 'dialogs.dart';
 import 'files.dart';
 import 'panels.dart';
+import 'terminal.dart';
 import 'widgets.dart';
 
 class Shell extends StatefulWidget {
@@ -615,6 +616,7 @@ class _Center extends StatelessWidget {
       'chat': '${s.messages.where((m) => !m.isSystem).length}',
       'activity': s.approvals.isNotEmpty ? '${s.approvals.length}!' : '',
       'changes': app.changesCount > 0 ? '${app.changesCount}' : '',
+      'terminal': app.terminals.isNotEmpty ? '${app.terminals.length}' : '',
       'agents': '${s.slots.where((x) => x.online).length}',
       'plan': s.plan?.meta != null ? '${s.plan!.completion}%' : '-',
       'knowledge': '${s.knowledge.length}',
@@ -625,6 +627,7 @@ class _Center extends StatelessWidget {
       'chat': 'Chat',
       'activity': 'Activity',
       'changes': 'Changes',
+      'terminal': 'Terminal',
       'agents': 'Agents',
       'plan': 'Plan',
       'knowledge': 'Knowledge',
@@ -635,6 +638,7 @@ class _Center extends StatelessWidget {
     final panel = switch (app.activeTab) {
       'activity' => ActivityPanel(app: app),
       'changes' => ChangesPanel(app: app),
+      'terminal' => TerminalPanel(app: app),
       'agents' => AgentsPanel(app: app),
       'plan' => PlanPanel(app: app),
       'knowledge' => KnowledgePanel(app: app),
