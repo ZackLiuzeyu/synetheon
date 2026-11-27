@@ -1,0 +1,218 @@
+// Renders the main screens from a recorded dashboard state into PNGs, for a visual
+// check without a device. The state is real session data, so it is not committed:
+//
+//   MA_STATE=/path/state.json MA_ACTIVITY=/path/activity.json MA_OUT=/tmp/shots \
+//     flutter test test/render_test.dart
+//
+// Without MA_STATE the tests run on a small built-in state (layout smoke test only).
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:multiagents_app/core/controller.dart';
+import 'package:multiagents_app/core/i18n.dart';
+import 'package:multiagents_app/core/models.dart';
+import 'package:multiagents_app/main.dart';
+import 'package:multiagents_app/ui/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _font(String family, String path) async {
+  final f = File(path);
+  if (!f.existsSync()) return;
+  final loader = FontLoader(family)..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+  await loader.load();
+}
+
+const _sample = {
+  'sessionId': 'demo',
+  'session': {
+    'id': 'demo',
+    'name': 'Demo session',
+    'project_dir': '/tmp/demo',
+    'status': 'active',
+    'config': '{"human_gate":true}',
+    'created_at': 1,
+    'last_active_at': 1,
+  },
+  'sessions': [
+    {
+      'id': 'demo',
+      'name': 'Demo session',
+      'project_dir': '/tmp/demo',
+      'status': 'active',
+      'config': '{}',
+      'created_at': 1,
+      'last_active_at': 1,
+    },
+  ],
+  'slots': [
+    {
+      'id': 1,
+      'session_id': 'demo',
+      'agent_type': 'claude',
+      'display_name': 'Engineer',
+      'role': 'Software Engineer',
+      'status': 'connected',
+      'task_state': 'working',
+      'paused': false,
+      'input_tokens': 12000,
+      'output_tokens': 3400,
+      'cache_read_tokens': 0,
+      'cost_usd': 0.42,
+    },
+    {
+      'id': 2,
+      'session_id': 'demo',
+      'agent_type': 'codex',
+      'display_name': 'Reviewer',
+      'role': 'Code Reviewer',
+      'status': 'disconnected',
+      'task_state': 'approved',
+      'paused': false,
+      'input_tokens': 0,
+      'output_tokens': 0,
+      'cache_read_tokens': 0,
+      'cost_usd': 0,
+    },
+  ],
+  'messages': [
+    {
+      'id': 1,
+      'from_id': 'human',
+      'to_slot_id': 1,
+      'to_id': 'x',
+      'text': 'Please fix **parser.ts** and run the tests.',
+      'msg_type': 'chat',
+      'sent_at': '2026-11-27T02:00:00Z',
+    },
+    {
+      'id': 2,
+      'from_id': 'p1',
+      'from_slot_id': 1,
+      'to_id': 'human',
+      'text': 'Done — see `src/parser.ts:42`.\n\n- added tests\n- all green',
+      'msg_type': 'task_complete',
+      'sent_at': '2026-11-27T02:01:00Z',
+    },
+  ],
+  'guardrails': [],
+  'fileLocks': [],
+  'fileOwnership': [],
+  'plan': null,
+  'knowledge': [],
+  'approvals': [],
+  'live': {},
+  'limits': {},
+  'managedSlots': [1],
+  'brokerAlive': true,
+  'brokerMissing': [],
+  'humanGate': true,
+  'qaMode': false,
+  'awaitingHuman': false,
+};
+
+const _root = ValueKey('root');
+
+void main() {
+  late AppController app;
+  final out = Platform.environment['MA_OUT'];
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await _font('Roboto', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
+    await _font('PingFang SC', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
+    await _font('Menlo', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
+    final root = Platform.environment['FLUTTER_ROOT'] ?? '/Users/liuzeyu/development/flutter';
+    await _font('MaterialIcons', '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    await I18n.load();
+  });
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({'lang': 'zh'});
+    app = AppController(await SharedPreferences.getInstance());
+    final path = Platform.environment['MA_STATE'];
+    final raw = path != null ? jsonDecode(File(path).readAsStringSync()) as Map : _sample;
+    app.state = DashboardState(raw.cast());
+    final act = Platform.environment['MA_ACTIVITY'];
+    if (act != null) {
+      app.activity.sid = app.state!.sessionId;
+      app.activity.add([for (final e in jsonDecode(File(act).readAsStringSync()) as List) ActivityEntry((e as Map).cast())]);
+    }
+  });
+
+  Future<void> shot(WidgetTester tester, String name, {Size size = const Size(1440, 900)}) async {
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // Asset images decode asynchronously: wait for them so they show in the picture
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    await tester.pumpAndSettle();
+    final e = tester.takeException();
+    if (e != null) fail(e is FlutterError ? e.toStringDeep() : '$e');
+    if (out == null) return;
+    await tester.runAsync(() async {
+      final ro = tester.renderObject<RenderRepaintBoundary>(find.byKey(_root));
+      final img = await ro.toImage(pixelRatio: 1);
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      Directory(out).createSync(recursive: true);
+      File('$out/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  }
+
+  Future<void> boot(WidgetTester tester, Size size) async {
+    // Report where a layout error comes from (the widget and its source line)
+    final original = FlutterError.onError;
+    FlutterError.onError = (d) {
+      final where = d.toString().split('\n').where((l) => l.contains('error-causing') || l.contains('lib/ui/')).take(3).join(' | ');
+      // ignore: avoid_print
+      print('LAYOUT: ${d.exceptionAsString().split('\n').first} @ $where');
+      original?.call(d);
+    };
+    addTearDown(() => FlutterError.onError = original);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _root,
+        child: MultiagentsApp(app: app),
+      ),
+    );
+  }
+
+  for (final tab in kTabs) {
+    testWidgets('desktop $tab', (tester) async {
+      await boot(tester, const Size(1440, 900));
+      app.setTab(tab);
+      await shot(tester, 'desktop_$tab');
+    });
+  }
+
+  for (final tab in kTabs) {
+    testWidgets('phone $tab', (tester) async {
+      await boot(tester, const Size(400, 860));
+      app.setTab(tab);
+      await shot(tester, 'phone_$tab');
+    });
+  }
+
+  testWidgets('dark agents', (tester) async {
+    app.setTheme(ThemeMode.dark);
+    await boot(tester, const Size(1440, 900));
+    app.setTab('agents');
+    await shot(tester, 'dark_agents');
+  });
+
+  test('bare file names become links; code, links and URLs stay as they are', () {
+    expect(linkFiles('see parser.ts:42 now'), 'see [parser.ts:42](mafile:parser.ts#L42) now');
+    expect(linkFiles('in `src/a.ts` and [x](http://h/b.md)'), 'in `src/a.ts` and [x](http://h/b.md)');
+    expect(linkFiles('https://example.com/readme.md'), 'https://example.com/readme.md');
+    expect(linkFiles('论文/初稿.docx 已更新'), '[论文/初稿.docx](mafile:${Uri.encodeComponent('论文/初稿.docx')}) 已更新');
+  });
+}

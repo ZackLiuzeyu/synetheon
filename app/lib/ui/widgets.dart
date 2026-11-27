@@ -1,0 +1,430 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/api.dart';
+import '../core/controller.dart';
+import '../core/format.dart';
+import '../core/i18n.dart';
+import '../core/models.dart';
+
+/// Status colors shared by badges and dots (GitHub-like, readable in both themes).
+class Palette {
+  static const green = Color(0xFF1A7F37);
+  static const yellow = Color(0xFF9A6700);
+  static const red = Color(0xFFCF222E);
+  static const blue = Color(0xFF2F6FDE);
+  static const purple = Color(0xFF8250DF);
+  static const cyan = Color(0xFF0E7F86);
+  static const grey = Color(0xFF6E7781);
+  static const slots = [
+    Color(0xFF2F6FDE),
+    Color(0xFF8250DF),
+    Color(0xFF1A7F37),
+    Color(0xFFC2410C),
+    Color(0xFF0E7F86),
+    Color(0xFFBF3989),
+    Color(0xFF9A6700),
+    Color(0xFF6639BA),
+    Color(0xFF0969DA),
+    Color(0xFFCF222E),
+  ];
+  static Color slot(int id) => slots[id.abs() % slots.length];
+
+  static Color task(String s) => switch (s) {
+    'working' => blue,
+    'done_pending_review' => purple,
+    'addressing_feedback' => const Color(0xFFBC4C00),
+    'approved' => green,
+    'released' => grey,
+    _ => grey,
+  };
+}
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'[\s_\-]+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.characters.take(2).toString().toUpperCase();
+  return (parts[0].characters.first + parts[1].characters.first).toUpperCase();
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar({super.key, required this.name, required this.color, this.size = 32, this.type, this.status});
+  final String name;
+  final Color color;
+  final double size;
+  final String? type;
+  final Color? status;
+
+  factory Avatar.slot(Slot slot, {double size = 32, Color? status}) =>
+      Avatar(name: slot.name, color: Palette.slot(slot.id), size: size, type: slot.agentType, status: status);
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = switch (type) {
+      'claude' => '✳',
+      'codex' => '◎',
+      'gemini' => '✦',
+      'api' => '⚙',
+      _ => null,
+    };
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            radius: size / 2,
+            backgroundColor: color,
+            child: Text(
+              _initials(name),
+              style: TextStyle(color: Colors.white, fontSize: size * 0.36, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (glyph != null)
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                width: size * 0.46,
+                height: size * 0.46,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                ),
+                child: Text(
+                  glyph,
+                  style: TextStyle(fontSize: size * 0.26, height: 1, color: color),
+                ),
+              ),
+            ),
+          if (status != null)
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: size * 0.3,
+                height: size * 0.3,
+                decoration: BoxDecoration(
+                  color: status,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class HumanAvatar extends StatelessWidget {
+  const HumanAvatar({super.key, this.size = 32});
+  final double size;
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    radius: size / 2,
+    backgroundColor: Theme.of(context).colorScheme.primary,
+    child: Icon(Icons.person, size: size * 0.6, color: Colors.white),
+  );
+}
+
+class Badge2 extends StatelessWidget {
+  const Badge2(this.text, {super.key, this.color = Palette.grey, this.tooltip, this.onTap});
+  final String text;
+  final Color color;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget w = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 11.5, color: _readable(context, color), fontWeight: FontWeight.w500),
+      ),
+    );
+    if (onTap != null) w = InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: w);
+    if (tooltip != null) w = Tooltip(message: tooltip!, child: w);
+    return w;
+  }
+
+  static Color _readable(BuildContext c, Color color) =>
+      Theme.of(c).brightness == Brightness.dark ? Color.lerp(color, Colors.white, 0.45)! : color;
+}
+
+Widget taskBadge(String state) => Badge2(taskLabel(state), color: Palette.task(state), tooltip: 'task_state: $state');
+
+Widget connBadge(String status) =>
+    status == 'connected' ? Badge2(tr('online'), color: Palette.green) : Badge2(tr('offline'), color: Palette.grey);
+
+class Dot extends StatelessWidget {
+  const Dot(this.color, {super.key, this.size = 8});
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+class UsageBar extends StatelessWidget {
+  const UsageBar(this.percent, {super.key});
+  final double percent;
+  @override
+  Widget build(BuildContext context) {
+    final v = percent.clamp(0, 100).toDouble();
+    final color = v >= 95
+        ? Palette.red
+        : v >= 80
+        ? Palette.yellow
+        : Palette.blue;
+    return Tooltip(
+      message: '${v.round()}%',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(
+          value: v / 100,
+          minHeight: 6,
+          color: color,
+          backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.5),
+        ),
+      ),
+    );
+  }
+}
+
+class CardBox extends StatelessWidget {
+  const CardBox({super.key, this.title, this.trailing, required this.child, this.padding = const EdgeInsets.all(14)});
+  final String? title;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null)
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: theme.dividerColor)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title!.toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 0.6, fontWeight: FontWeight.w700, color: theme.hintColor),
+                    ),
+                  ),
+                  ?trailing,
+                ],
+              ),
+            ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyNote extends StatelessWidget {
+  const EmptyNote(this.text, {super.key, this.action});
+  final String text;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Theme.of(context).hintColor),
+          ),
+          if (action != null) ...[const SizedBox(height: 12), action!],
+        ],
+      ),
+    ),
+  );
+}
+
+// --- Rich text: markdown with file references that open in the preview ---
+
+const _fileExts =
+    'md|markdown|mdx|txt|rst|pdf|docx?|odt|rtf|xlsx?|ods|pptx?|odp|csv|tsv|json|jsonl|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|js|mjs|cjs|jsx|ts|tsx|vue|svelte|py|ipynb|r|rmd|qmd|jl|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1|sql|lua|dart|scala|tex|bib|log|png|jpe?g|gif|webp|svg|bmp|avif|tiff?|mp3|wav|ogg|m4a|flac|mp4|webm|mov|zip|gz|tgz|tar|lock|env|fa|fasta|fastq|gff|gtf|bed|vcf|sam|rds|parquet';
+final _fileRe = RegExp(
+  r'(?<![\p{L}\p{N}_/.@\-])((?:~/|\.{1,2}/|/)?(?:[\p{L}\p{N}_@.\-]+/)*[\p{L}\p{N}_@\-][\p{L}\p{N}_@.\-]*\.(?:' +
+      _fileExts +
+      r'))(?::(\d+))?(?![\p{L}\p{N}_/\-])',
+  unicode: true,
+  caseSensitive: false,
+);
+final _protectRe = RegExp(r'```[\s\S]*?```|`[^`\n]*`|!?\[[^\]\n]*\]\([^)\s]+\)|https?://\S+', unicode: true);
+
+/// Turn bare file names into `mafile:` links, leaving code, links and URLs alone.
+String linkFiles(String text) {
+  final out = StringBuffer();
+  var last = 0;
+  void plain(String s) => out.write(
+    s.replaceAllMapped(_fileRe, (m) {
+      final line = m[2] != null ? '#L${m[2]}' : '';
+      return '[${m[0]}](mafile:${Uri.encodeComponent(m[1]!)}$line)';
+    }),
+  );
+  for (final m in _protectRe.allMatches(text)) {
+    plain(text.substring(last, m.start));
+    out.write(m[0]);
+    last = m.end;
+  }
+  plain(text.substring(last));
+  return out.toString();
+}
+
+Future<void> openFileRef(AppController app, String ref, [int? line]) async {
+  final sid = app.sid;
+  if (sid == null || app.api == null) return;
+  try {
+    final r = await app.api!.get('/api/fs/resolve', {'session_id': sid, 'path': ref});
+    app.openPreview((r as Map)['path'] as String, line);
+  } catch (e) {
+    app.toast(tr('$e'), ToastKind.warn);
+  }
+}
+
+class RichMd extends StatelessWidget {
+  const RichMd(this.text, {super.key, required this.app, this.selectable = true, this.fontSize = 13.5});
+  final String text;
+  final AppController app;
+  final bool selectable;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final base = theme.textTheme.bodyMedium!.copyWith(fontSize: fontSize, height: 1.45);
+    final mono = TextStyle(fontFamily: 'Menlo', fontFamilyFallback: const ['monospace'], fontSize: fontSize - 1);
+    return MarkdownBody(
+      data: linkFiles(text),
+      selectable: selectable,
+      softLineBreak: true,
+      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+        p: base,
+        listBullet: base,
+        code: mono.copyWith(backgroundColor: theme.colorScheme.surfaceContainerHighest),
+        codeblockDecoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+        a: TextStyle(color: theme.colorScheme.primary),
+        blockquoteDecoration: BoxDecoration(
+          border: Border(left: BorderSide(color: theme.dividerColor, width: 3)),
+        ),
+      ),
+      onTapLink: (text, href, title) async {
+        if (href == null) return;
+        if (href.startsWith('mafile:')) {
+          final rest = href.substring(7);
+          final hash = rest.indexOf('#L');
+          final path = Uri.decodeComponent(hash >= 0 ? rest.substring(0, hash) : rest);
+          final line = hash >= 0 ? int.tryParse(rest.substring(hash + 2)) : null;
+          await openFileRef(app, path, line);
+        } else {
+          final u = Uri.tryParse(href);
+          if (u != null && (u.scheme == 'http' || u.scheme == 'https')) {
+            await launchUrl(u, mode: LaunchMode.externalApplication);
+          }
+        }
+      },
+    );
+  }
+}
+
+/// Pre-formatted, selectable monospace text.
+class Mono extends StatelessWidget {
+  const Mono(this.text, {super.key, this.color, this.maxLines});
+  final String text;
+  final Color? color;
+  final int? maxLines;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(8),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+    child: SelectableText(
+      text,
+      maxLines: maxLines,
+      style: TextStyle(fontFamily: 'Menlo', fontFamilyFallback: const ['monospace'], fontSize: 12, color: color, height: 1.35),
+    ),
+  );
+}
+
+Future<void> copyText(AppController app, String text) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  app.toast(tr('Copied'), ToastKind.ok);
+}
+
+/// A dropdown that keeps working when its value disappears from the options.
+class Pick<T> extends StatelessWidget {
+  const Pick({super.key, required this.value, required this.items, required this.onChanged, this.dense = true, this.hint});
+  final T? value;
+  final List<(T, String)> items;
+  final ValueChanged<T?>? onChanged;
+  final bool dense;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final has = items.any((i) => i.$1 == value);
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<T>(
+        value: has ? value : null,
+        isDense: dense,
+        isExpanded: true,
+        hint: hint != null ? Text(hint!, style: const TextStyle(fontSize: 13)) : null,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13),
+        items: [
+          for (final i in items)
+            DropdownMenuItem(
+              value: i.$1,
+              child: Text(i.$2, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+Widget boxed(BuildContext context, Widget child) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+  decoration: BoxDecoration(
+    border: Border.all(color: Theme.of(context).dividerColor),
+    borderRadius: BorderRadius.circular(6),
+  ),
+  child: child,
+);
+
+ApiClient? apiOf(AppController app) => app.api;

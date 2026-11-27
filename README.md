@@ -1,0 +1,67 @@
+# Troika · AI听证会
+
+让 Claude Code、Codex、Gemini（Antigravity）三个命令行 agent 组成团队协作的桌面控制中心。Flutter 编写，macOS 为主，同一套代码可编译到 iOS / Android / Windows / Linux。
+
+基于 Arman Andreasyan 的开源项目 [multiagents](https://github.com/zetbrush/multiagents)（MIT 许可）改写，见 `LICENSE`、`NOTICE.md`。
+
+```
+backend/   bun + TypeScript 后端（broker、调度器、控制台 API），即改写后的 multiagents
+app/       Flutter 客户端（重写了原网页的全部界面）
+scripts/   build_macos.sh：打包成自带后端的 .app
+dist/      打包产物 Troika.app
+design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各平台（macOS/iOS/Android/Windows/Web）
+```
+
+## 架构
+
+后端负责启动、监管 claude / codex / gemini 进程，这部分保持 TypeScript 不变；Flutter 只替换界面，通过原有的 HTTP API（`POST /api/<action>`）和 WebSocket（`/ws` 推送状态）通信，行为与网页版一致。
+
+- **macOS / Windows / Linux**：App 启动时自动拉起内置后端（`Contents/Resources/backend` + 内置 bun），退出 App 时一并停止。如果端口上已有控制台服务在跑，就直接连它。
+- **手机 / 平板**：在 Mac 端「设置 → 允许局域网访问」并设置访问令牌（≥12 位），手机端选「远程服务器」，填 `http://<Mac 的 IP>:7900` 和同一令牌。
+
+## 使用
+
+```bash
+scripts/build_macos.sh            # 打包到 dist/Troika.app
+scripts/build_macos.sh --install  # 打包并复制到 /Applications
+```
+
+开发调试：`cd app && flutter run -d macos`（调试版会自动找到上级目录的 `backend/`）。
+
+## 项目沙盒（默认开启）
+
+每个会话都有「项目沙盒」开关（会话栏的绿色标签，新建团队时也可勾选）。开启时：
+
+| agent | 项目目录内 | 项目目录外 |
+|---|---|---|
+| Claude | 正常工作，「完全自主」模式照样不打扰你；命令行跑在 Claude 自带的内核沙盒里 | 文件读写 → 弹出审批卡；命令想跳出沙盒 → 审批卡 |
+| Codex | 内核沙盒，只能写项目目录 | 申请提权 → 审批卡（审批策略由 never 改为 on-request） |
+| API agent | 正常工作 | 文件操作 → 审批卡；命令行跑在内核沙盒里 |
+| Gemini | 内核沙盒 | 该 CLI 没有审批通道，直接拒绝写入 |
+
+内核沙盒用的是 macOS Seatbelt：家目录和外接磁盘里，只有项目目录和各 CLI 自己的状态目录（~/.claude、~/.codex、~/.gemini、~/.npm、缓存等）可写；软链接绕不过去，~/.zshrc、~/.ssh 这类文件也写不了。实现见 `backend/orchestrator/confinement.ts`。
+
+## 登录与各 CLI
+
+App 里不需要登录任何东西：后端直接启动你电脑上的 `claude`、`codex`、`agy`，它们用的是你在终端里登录好的账号（Claude、agy 在钥匙串，Codex 在 `~/.codex/auth.json`）。终端里能用，App 里就能用；换账号也是在终端里换。
+
+Gemini（agy）和 Claude/Codex 不同：它每次只跑一轮（`agy -p`），跑完进程就退出，处于「待命」。有人给它发消息（单聊、广播、队友消息，问答模式下只算你的消息）时，后端会自动重新拉起它，所以第一次回复会慢十几秒。
+
+## 注意
+
+- **⌘W 只关窗口**，App、后端和 agent 都继续运行；点 Dock 图标或「窗口 → 显示主窗口」（⌘0）回来。**⌘Q 才是退出**，退出时由 App 启动的 agent 会被停止，之后可用「重新拉起断开的 agent」恢复。
+- **旧服务**：`~/.local/share/multiagents` 里的旧控制台若仍占着 7900 端口，App 会直接连上它而不是启动内置后端。想用新的内置后端，先停掉旧服务，或在设置里换个端口。会话数据都在 `~/.multiagents/peers.db`，新旧共用。
+- App 本身不开 App Sandbox：App Sandbox 会被所有子进程继承，并把 HOME 重定向到容器里，claude/codex 会找不到登录信息和配置，根本跑不起来。限制 agent 范围的是上面的项目沙盒。
+- 打包脚本会自动用钥匙串里的 Developer ID 证书签名（Hardened Runtime）。发给别人用还需要公证：先 `xcrun notarytool store-credentials notary --apple-id <邮箱> --team-id <团队ID>`，之后 `NOTARY_PROFILE=notary scripts/build_macos.sh`。
+- 后端改动：① `dashboard/server.ts` 新增 `MULTIAGENTS_WEB_HOST` / `MULTIAGENTS_WEB_TOKEN`，默认仍只监听 127.0.0.1，监听其他地址时必须设置令牌；② 项目沙盒（`orchestrator/confinement.ts`，接入 launcher / runtime / api-driver / codex-driver，测试在 `tests/confinement.test.ts`）。
+
+## 测试
+
+```bash
+cd app
+flutter analyze
+flutter test                                              # 界面渲染（桌面 + 手机宽度，各标签页）与文件链接解析
+MA_SERVER=http://127.0.0.1:7900 flutter test test/api_live_test.dart   # 连真实后端的只读接口测试
+```
+
+`test/render_test.dart` 支持 `MA_STATE=<state.json> MA_OUT=<目录>`，用录下来的真实状态渲染出截图检查界面。
