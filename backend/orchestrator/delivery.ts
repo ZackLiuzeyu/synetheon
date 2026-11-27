@@ -20,6 +20,8 @@ export interface AppliedSettings {
   model?: string;
   effort?: string;
   approvalMode: string;
+  /** Project confinement the permission mode was set for */
+  confine?: boolean;
 }
 
 /** The settings an agent was launched with ("launch" for Claude's auto mode, which is switched to once running). */

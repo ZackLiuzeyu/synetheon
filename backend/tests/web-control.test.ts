@@ -110,10 +110,11 @@ describe("messages", () => {
     expect(r.error).toContain("session_id");
   });
 
-  test("a broadcast with nobody connected fails instead of claiming success", async () => {
+  test("a broadcast with nobody connected is queued for the offline agents and says so", async () => {
     const r = await api("messages/send", { session_id: SESSION, slot_id: "all", text: "anyone?" });
-    expect(r.ok).toBe(false);
-    expect(r.status).toBe(422);
+    expect(r.ok).toBe(true);
+    expect(r.result.message).toMatch(/queued for \d+ offline agent/);
+    expect(r.result.warning).toContain("Nobody is online");
   });
 
   test("a message to a paused agent is held and says so", async () => {

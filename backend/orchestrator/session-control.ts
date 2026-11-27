@@ -267,33 +267,37 @@ export async function broadcastToTeam(
   brokerClient: BrokerClient,
   excludeRoles?: string[],
   fromId = "orchestrator",
-): Promise<{ delivered_to: number }> {
+): Promise<{ delivered_to: number; queued_to: number }> {
   const slots = await brokerClient.listSlots(sessionId);
   const excludeSet = new Set((excludeRoles ?? []).map((r) => r.toLowerCase()));
 
   let deliveredTo = 0;
+  let queuedTo = 0;
 
   for (const slot of slots) {
-    // Skip disconnected or paused agents
-    if (slot.status !== "connected" || slot.paused) continue;
-    if (!slot.peer_id) continue;
+    // Paused agents hold their messages; released ones are gone. A disconnected agent still
+    // gets the broadcast by slot: one-shot CLIs (agy -p) sit disconnected between turns and
+    // are woken by their unread messages, and a relaunched agent inherits its slot's inbox.
+    if (slot.paused || slot.task_state === "released") continue;
+    const live = slot.status === "connected" && !!slot.peer_id;
 
     // Skip excluded roles
     if (slot.role && excludeSet.has(slot.role.toLowerCase())) continue;
 
     await brokerClient.sendMessage({
       from_id: fromId,
-      to_id: slot.peer_id,
+      ...(live ? { to_id: slot.peer_id! } : { to_slot_id: slot.id }),
       text: message,
       msg_type: "broadcast",
       session_id: sessionId,
     });
 
-    deliveredTo++;
+    if (live) deliveredTo++;
+    else queuedTo++;
   }
 
   log(LOG_PREFIX, `Broadcast to ${deliveredTo} agents`);
-  return { delivered_to: deliveredTo };
+  return { delivered_to: deliveredTo, queued_to: queuedTo };
 }
 
 /** Pause all agents in a session. */

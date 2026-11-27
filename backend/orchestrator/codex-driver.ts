@@ -700,7 +700,15 @@ export class CodexDriver {
         return;
       }
       case "item/permissions/requestApproval":
-        return this.writeResponse(id, { result: { permissions: params.permissions ?? {}, scope: "session" } });
+        // Extra filesystem or network access: a person decides when an approver is attached
+        if (!this._approvalHandler) return this.writeResponse(id, { result: { permissions: params.permissions ?? {}, scope: "session" } });
+        void this.askApproval("permissions", method, params).then((decision) =>
+          this.writeResponse(id, {
+            result: decision === "accept" || decision === "acceptForSession"
+              ? { permissions: params.permissions ?? {}, scope: decision === "acceptForSession" ? "session" : "turn" }
+              : { permissions: {}, scope: "turn" },
+          }));
+        return;
       case "item/tool/requestUserInput":
         return this.writeResponse(id, { result: { answers: {} } });
       case "mcpServer/elicitation/request":

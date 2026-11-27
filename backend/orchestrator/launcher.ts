@@ -21,7 +21,8 @@ import { ClaudeDriver, type ClaudeSession } from "./claude-driver.ts";
 import { ApiDriver } from "./api-driver.ts";
 import { getProvider, loadProviders } from "../shared/providers.ts";
 import { CodexDriver } from "./codex-driver.ts";
-import { CODEX_APPROVAL_POLICY, CLAUDE_PERMISSION_MODE, parseApprovalMode } from "./activity.ts";
+import { parseApprovalMode } from "./activity.ts";
+import { claudeModeFor, codexPolicyFor, claudeSandboxSettings, confineCommand, confineEnabled } from "./confinement.ts";
 import * as path from "node:path";
 import * as fs from "node:fs";
 
@@ -373,6 +374,8 @@ interface AgentIdentity {
   approvalMode?: ApprovalMode;
   /** API agents: the provider to call */
   providerId?: string;
+  /** Project confinement (see confinement.ts); on unless the session turns it off */
+  confine?: boolean;
 }
 
 /** Model, effort and approval mode stored in a slot's snapshot. */
@@ -395,8 +398,10 @@ function launchSettings(identity: AgentIdentity): NonNullable<LaunchResult["sett
 }
 
 /** The mode a Claude session is launched in; "auto" is switched to once it runs. */
-function claudeLaunchMode(mode: ApprovalMode): "bypassPermissions" | "acceptEdits" | "default" {
-  return mode === "bypass" ? "bypassPermissions" : mode === "accept_edits" ? "acceptEdits" : "default";
+function claudeLaunchMode(mode: ApprovalMode, confine: boolean): "bypassPermissions" | "acceptEdits" | "default" {
+  // "auto" is switched to after launch (setPermissionMode); the CLI starts in default
+  const m = claudeModeFor(mode, confine);
+  return m === "auto" ? "default" : m;
 }
 
 /** Env for a spawned agent: enriched PATH, session/slot identity, no nested-Claude marker. */
@@ -593,7 +598,8 @@ async function spawnClaudeAgent(
     maxTurns: CLAUDE_MAX_TURNS,
     model: identity.model || process.env.MULTIAGENTS_CLAUDE_MODEL || undefined,
     effort: identity.effort,
-    permissionMode: claudeLaunchMode(identity.approvalMode ?? "bypass"),
+    permissionMode: claudeLaunchMode(identity.approvalMode ?? "bypass", identity.confine !== false),
+    ...(identity.confine !== false ? { settings: claudeSandboxSettings() } : {}),
   };
 
   // The session reports init only after its first message, so the prompt goes
@@ -656,7 +662,8 @@ async function spawnApiAgent(identity: AgentIdentity, firstPrompt: string, broke
     mcpServer: server["multiagents-peer"]!,
     systemPrompt: apiSystemPrompt(identity, provider.name),
     firstPrompt,
-    permissionMode: CLAUDE_PERMISSION_MODE[identity.approvalMode ?? "bypass"],
+    permissionMode: claudeModeFor(identity.approvalMode ?? "bypass", identity.confine !== false),
+    confine: identity.confine !== false,
   });
   await brokerClient.updateSlot({
     id: identity.slotId,
@@ -692,7 +699,7 @@ async function spawnCodexAgent(
   env.MULTIAGENTS_DRIVER_MODE = "1";
 
   const driver = await CodexDriver.spawn(identity.projectDir, env);
-  driver.settings = { approvalPolicy: CODEX_APPROVAL_POLICY[identity.approvalMode ?? "bypass"], model: identity.model, effort: identity.effort };
+  driver.settings = { approvalPolicy: codexPolicyFor(identity.approvalMode ?? "bypass", identity.confine !== false), model: identity.model, effort: identity.effort };
   log(LOG_PREFIX, `CodexDriver spawned for ${identity.name} in slot ${identity.slotId}`);
 
   await brokerClient.updateSlot({ id: identity.slotId, status: "connected" });
@@ -746,7 +753,9 @@ function spawnProcessAgent(agentType: AgentType, identity: AgentIdentity, taskPr
   if (!cmd) {
     throw new Error(`No CLI command configured for agent type: ${agentType}`);
   }
-  const proc = Bun.spawn([cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model })], {
+  const argv = [cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model })];
+  // These CLIs have no approval channel: under confinement the kernel blocks writes outside the project
+  const proc = Bun.spawn(identity.confine !== false ? confineCommand(argv, identity.projectDir) : argv, {
     cwd: identity.projectDir,
     stdin: "pipe",
     stdout: "pipe",
@@ -835,6 +844,7 @@ export async function launchAgent(
     effort: config.effort || undefined,
     approvalMode,
     providerId: config.provider || undefined,
+    confine: confineEnabled(await brokerClient.getSession(sessionId).catch(() => null)),
   };
 
   switch (config.agent_type) {
@@ -895,6 +905,7 @@ export async function relaunchIntoSlot(
       initial_task: handoffTask,
     }, projectDir),
     ...slotSettings(slot),
+    confine: confineEnabled(await brokerClient.getSession(sessionId).catch(() => null)),
   };
 
   switch (slot.agent_type) {

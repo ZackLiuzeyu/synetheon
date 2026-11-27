@@ -47,6 +47,8 @@ export interface ClaudeLaunchOptions {
    */
   permissionMode?: "bypassPermissions" | "acceptEdits" | "default";
   maxTurns?: number;
+  /** JSON passed with `--settings` (project confinement: Claude's shell sandbox). */
+  settings?: string;
   /** Resume a previous session instead of starting a fresh one. */
   resumeSessionId?: string;
 }
@@ -132,6 +134,7 @@ export function buildClaudeArgs(opts: ClaudeLaunchOptions): string[] {
   if (opts.model) args.push("--model", opts.model);
   if (opts.effort) args.push("--effort", opts.effort);
   if (opts.maxTurns) args.push("--max-turns", String(opts.maxTurns));
+  if (opts.settings) args.push("--settings", opts.settings);
   if (opts.resumeSessionId) args.push("--resume", opts.resumeSessionId);
   return args;
 }

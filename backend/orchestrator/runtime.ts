@@ -13,7 +13,7 @@ import type { Subprocess } from "bun";
 
 import * as fs from "node:fs";
 import { BrokerClient } from "../shared/broker-client.ts";
-import type { AgentLaunchConfig, Slot } from "../shared/types.ts";
+import type { AgentLaunchConfig, Message, Slot } from "../shared/types.ts";
 import { log, getGitRoot, uniqueSessionId, formatDuration, safeJsonParse } from "../shared/utils.ts";
 import {
   GUARDRAIL_CHECK_INTERVAL,
@@ -21,6 +21,7 @@ import {
   FLAP_WINDOW_MS,
   STUCK_THRESHOLD_MS,
   BROKER_FEATURES,
+  HUMAN_SENDER,
 } from "../shared/constants.ts";
 import { brokerUrl, resolveBrokerPort } from "../shared/broker-url.ts";
 import { probeBrokerHealth, stopBrokerProcess } from "../cli/update.ts";
@@ -29,6 +30,7 @@ import { detectAgent, launchAgent, relaunchIntoSlot, announceNewMember, buildTea
 import { getGuide, formatTopicList, type GuideTopic } from "./guide.ts";
 import { monitorProcess, monitorCodexDriver, monitorClaudeDriver, clearSlotTracking, clearAllTracking, type AgentEvent } from "./monitor.ts";
 import { deliverPendingMessages, launchedSettings, type DriverSlot } from "./delivery.ts";
+import { confineEnabled, outsideTargets, outsideApprovalKey, claudeModeFor, codexPolicyFor } from "./confinement.ts";
 import { RespawnGuard } from "./respawn-guard.ts";
 import type { CodexDriver } from "./codex-driver.ts";
 import type { ClaudeSession } from "./claude-driver.ts";
@@ -38,13 +40,15 @@ import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
-import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, describeTool, isTeamTool, CLAUDE_PERMISSION_MODE, CODEX_APPROVAL_POLICY } from "./activity.ts";
+import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, describeTool, isTeamTool } from "./activity.ts";
 
 const LOG_PREFIX = "orchestrator";
 const BROKER_URL = brokerUrl();
 
 // Track active processes per session
 const activeProcesses: Map<string, Map<number, Subprocess>> = new Map();
+/** Slots whose one-shot process this host launched and that exited after their turn (standby) */
+const standbySlots: Map<string, Set<number>> = new Map();
 // Track pending events to push as notifications
 const pendingEvents: AgentEvent[] = [];
 // Driver-managed agents (Claude over stream-json, Codex over app-server), one driver per slot
@@ -65,6 +69,18 @@ async function qaModeOn(sessionId: string, brokerClient: BrokerClient): Promise<
   const on = !!safeJsonParse<Record<string, unknown>>(session?.config ?? "{}", {}).qa_mode;
   qaCache.set(sessionId, { on, at: Date.now() });
   return on;
+}
+
+// --- Project confinement (see confinement.ts) ---
+const confineCache = new Map<string, { on: boolean; projectDir: string; at: number }>();
+
+async function confinementOf(sessionId: string, brokerClient: BrokerClient): Promise<{ on: boolean; projectDir: string }> {
+  const hit = confineCache.get(sessionId);
+  if (hit && Date.now() - hit.at < 2_500) return hit;
+  const session = await brokerClient.getSession(sessionId).catch(() => null);
+  const value = { on: !!session && confineEnabled(session), projectDir: session?.project_dir ?? "", at: Date.now() };
+  confineCache.set(sessionId, value);
+  return value;
 }
 
 /** Tools an agent may still use in Q&A mode: reading, to answer questions about its work. */
@@ -131,6 +147,7 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
     activeProcesses.set(sessionId, procs);
   }
   procs.set(slotId, result.process);
+  standbySlots.get(sessionId)?.delete(slotId);
 
   const state: DriverSlot | null = result.claudeDriver
     ? { kind: "claude", driver: result.claudeDriver, busy: false, lastNudge: 0 }
@@ -145,7 +162,18 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
       recorder.push(...geminiActivity(event, tools));
       live.gemini(event as Record<string, any>);
     });
-    result.process.exited.then(() => { live.dispose(); return recorder.flush(); });
+    result.process.exited.then(() => {
+      // One-shot CLIs (agy -p) exit after their turn: the slot is then in standby, not running,
+      // so a message to it relaunches it (ensureSlotAlive, process watchdog)
+      const current = activeProcesses.get(sessionId);
+      if (current?.get(slotId) === result.process) {
+        current.delete(slotId);
+        if (!standbySlots.has(sessionId)) standbySlots.set(sessionId, new Set());
+        standbySlots.get(sessionId)!.add(slotId);
+      }
+      live.dispose();
+      return recorder.flush();
+    });
     return;
   }
 
@@ -207,11 +235,33 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
     }, { replay: true });
     state.driver.onPermissionRequest(async (req) => {
       if (isTeamTool(req.toolName)) return { behavior: "allow" };
-      if (await qaModeOn(sessionId, brokerClient)) {
-        if (QA_READ_ONLY_TOOLS.has(req.toolName)) return { behavior: "allow" };
+      const qa = await qaModeOn(sessionId, brokerClient);
+      if (qa && !QA_READ_ONLY_TOOLS.has(req.toolName)) {
         recorder.push({ kind: "approval", title: `Refused in Q&A mode · ${describeTool(req.toolName, req.input)}` });
         return { behavior: "deny", message: QA_DENIAL };
       }
+      // Confinement: anything outside the project is the person's call, in every approval mode
+      const conf = await confinementOf(sessionId, brokerClient);
+      if (conf.on) {
+        const outside = outsideTargets(req.toolName, req.input, conf.projectDir);
+        if (outside.length) {
+          const keys = outside.map(outsideApprovalKey);
+          if (!keys.every((k) => alwaysAllowed.has(k))) {
+            const outcome = await ask(req.toolName, `Outside the project · ${describeTool(req.toolName, req.input)}`, { ...req.input, outside_project: outside });
+            if (!outcome.allowed) {
+              return { behavior: "deny", message: `This is outside the project directory (${conf.projectDir}) and a person denied it${outcome.note && outcome.note !== "cancelled" ? `: ${outcome.note}` : "."} Stay inside the project.` };
+            }
+            if (outcome.always) keys.forEach((k) => alwaysAllowed.add(k));
+          }
+          return { behavior: "allow" };
+        }
+        // Inside the project "Fully autonomous" asks nobody (the CLI runs in default mode under confinement)
+        if (!qa) {
+          const slot = await brokerClient.getSlot(slotId).catch(() => null);
+          if (slot && slotSettings(slot).approvalMode === "bypass") return { behavior: "allow" };
+        }
+      }
+      if (qa) return { behavior: "allow" };
       const key = approvalKey(req.toolName, req.input);
       if (alwaysAllowed.has(key)) return { behavior: "allow" };
       const outcome = await ask(req.toolName, describeTool(req.toolName, req.input), req.input);
@@ -246,7 +296,11 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
       const tool = kind === "command" ? "shell" : kind === "fileChange" ? "apply_patch" : "permissions";
       const key = kind === "command" ? `shell:${(command ?? "").trim().split(/\s+/)[0] ?? ""}` : tool;
       if (alwaysAllowed.has(key)) return "accept";
-      const outcome = await ask(tool, title, { ...params, ...(item?.changes ? { changes: item.changes } : {}), ...(command ? { command } : {}) });
+      // Under confinement a "Fully autonomous" Codex only asks to leave its workspace sandbox
+      const conf = await confinementOf(sessionId, brokerClient);
+      const slot = conf.on ? await brokerClient.getSlot(slotId).catch(() => null) : null;
+      const escalation = conf.on && (!slot || slotSettings(slot).approvalMode === "bypass" || kind === "permissions");
+      const outcome = await ask(tool, escalation ? `Outside the project · ${kind === "permissions" ? "more permissions" : title}` : title, { ...params, ...(item?.changes ? { changes: item.changes } : {}), ...(command ? { command } : {}) });
       if (!outcome.allowed) return "decline";
       if (outcome.always) { alwaysAllowed.add(key); return "acceptForSession"; }
       return "accept";
@@ -265,7 +319,7 @@ function recorderOf(state: DriverSlot): ActivityRecorder | undefined {
  * mode edited in a dashboard apply live (Claude: control requests; Codex: the
  * next turn), and a paused slot's running turn is interrupted.
  */
-async function reconcileDriver(slot: Slot, state: DriverSlot, qa = false): Promise<void> {
+async function reconcileDriver(slot: Slot, state: DriverSlot, qa = false, confine = true): Promise<void> {
   const want = slotSettings(slot);
   // Q&A mode: every tool goes through the handler, which only lets reads pass
   if (qa) want.approvalMode = "ask";
@@ -274,11 +328,14 @@ async function reconcileDriver(slot: Slot, state: DriverSlot, qa = false): Promi
   state.applied ??= launchedSettings(state.kind, want);
   const applied = state.applied;
 
+  applied.confine ??= confine;
+
   if (state.kind === "claude") {
-    if (applied.approvalMode !== want.approvalMode) {
+    if (applied.approvalMode !== want.approvalMode || applied.confine !== confine) {
       applied.approvalMode = want.approvalMode;
+      applied.confine = confine;
       try {
-        await state.driver.setPermissionMode(CLAUDE_PERMISSION_MODE[want.approvalMode]);
+        await state.driver.setPermissionMode(claudeModeFor(want.approvalMode, confine));
         recorder?.push({ kind: "status", title: `Approval mode → ${want.approvalMode}` });
       } catch (err) {
         recorder?.push({ kind: "error", title: `Could not switch to approval mode ${want.approvalMode}`, detail: String(err instanceof Error ? err.message : err) });
@@ -299,9 +356,10 @@ async function reconcileDriver(slot: Slot, state: DriverSlot, qa = false): Promi
     }
   } else {
     const qaApplied = (state as DriverSlot & { qaSandbox?: boolean }).qaSandbox === true;
-    if (applied.model !== want.model || applied.effort !== want.effort || applied.approvalMode !== want.approvalMode || qaApplied !== qa) {
+    if (applied.model !== want.model || applied.effort !== want.effort || applied.approvalMode !== want.approvalMode || qaApplied !== qa || applied.confine !== confine) {
       (state as DriverSlot & { qaSandbox?: boolean }).qaSandbox = qa;
-      state.driver.settings = { approvalPolicy: CODEX_APPROVAL_POLICY[want.approvalMode], model: want.model, effort: want.effort, ...(qa ? { sandbox: "read-only" as const } : {}) };
+      applied.confine = confine;
+      state.driver.settings = { approvalPolicy: codexPolicyFor(want.approvalMode, confine), model: want.model, effort: want.effort, ...(qa ? { sandbox: "read-only" as const } : {}) };
       recorder?.push({ kind: "status", title: `Settings for the next turn: model ${want.model ?? "default"} · effort ${want.effort ?? "default"} · approvals ${want.approvalMode}` });
       Object.assign(applied, { model: want.model, effort: want.effort, approvalMode: want.approvalMode });
     }
@@ -808,6 +866,7 @@ Each agent receives role-specific best practices, tool discovery hints, and comp
           },
         },
         human_gate: { type: "boolean", description: "Hold the session open once every agent is approved, until a person releases it (no auto-end). Default false." },
+        confine: { type: "boolean", description: "Keep agents inside project_dir; reaching outside it needs a person's approval. Default true." },
       },
       required: ["project_dir", "session_name", "agents"],
     },
@@ -1027,12 +1086,13 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
     switch (name) {
       // ---- create_team ----
       case "create_team": {
-        const { project_dir, session_name, agents, plan: planItems, human_gate } = args as {
+        const { project_dir, session_name, agents, plan: planItems, human_gate, confine } = args as {
           project_dir: string;
           session_name: string;
           agents: AgentLaunchConfig[];
           plan?: { label: string; agent_name?: string }[];
           human_gate?: boolean;
+          confine?: boolean;
         };
 
         // Detect available agents — check ALL before failing, report what IS available
@@ -1089,7 +1149,7 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
           name: session_name,
           project_dir,
           git_root: gitRoot,
-          ...(human_gate ? { config: { human_gate: true } } : {}),
+          ...(human_gate || confine === false ? { config: { ...(human_gate ? { human_gate: true } : {}), ...(confine === false ? { confine: false } : {}) } } : {}),
         });
 
         const sessionProcs = new Map<number, Subprocess>();
@@ -1252,7 +1312,7 @@ export async function callOrchestratorTool(name: string, args: Record<string, un
           exclude_roles?: string[];
         };
         const result = await broadcastToTeam(session_id, message, brokerClient, exclude_roles);
-        return { content: [{ type: "text", text: `Broadcast delivered to ${result.delivered_to} agents.` }] };
+        return { content: [{ type: "text", text: `Broadcast delivered to ${result.delivered_to} agents${result.queued_to ? `; queued for ${result.queued_to} offline agent(s), who read it when they next run` : ""}.` }] };
       }
 
       // ---- direct_agent ----
@@ -1978,12 +2038,13 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
     for (const [sessionId, drivers] of activeDrivers.sessions()) {
       const slots = new Map((await brokerClient.listSlots(sessionId).catch(() => [] as Slot[])).map((s) => [s.id, s]));
       const qa = await qaModeOn(sessionId, brokerClient);
+      const confine = (await confinementOf(sessionId, brokerClient)).on;
       for (const [slotId, state] of drivers) {
         if (!state.driver.alive) continue;
 
         const slot = slots.get(slotId);
         if (slot) {
-          try { await reconcileDriver(slot, state, qa); } catch (err) { log(LOG_PREFIX, `Settings sync failed for slot ${slotId}: ${err}`); }
+          try { await reconcileDriver(slot, state, qa, confine); } catch (err) { log(LOG_PREFIX, `Settings sync failed for slot ${slotId}: ${err}`); }
         }
 
         if (state.kind === "codex") {
@@ -2278,8 +2339,7 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
   setInterval(async () => {
     for (const sessionId of activeProcesses.keys()) {
       try {
-        // Teammates' messages held during Q&A mode are no reason to respawn anyone
-        if (await qaModeOn(sessionId, brokerClient)) continue;
+        const qa = await qaModeOn(sessionId, brokerClient);
         const slots = await brokerClient.listSlots(sessionId);
         for (const slot of slots) {
           const taskState = (slot as any).task_state;
@@ -2290,22 +2350,36 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
 
           // Only act on processes this orchestrator launched; a connected slot it
           // does not own may be a human's interactive session.
-          const owned = activeProcesses.get(sessionId)?.has(slot.id) === true;
+          const owned = activeProcesses.get(sessionId)?.has(slot.id) === true || standbySlots.get(sessionId)?.has(slot.id) === true;
           if (slot.status === "connected" && !owned) continue;
 
           const inbox = watchdogInbox(slot, await brokerClient.peekUndelivered(slot.id));
           if (!inbox || inbox.count === 0) continue;
 
-          // Only act on actionable message types
-          const hasActionable = inbox.msg_types.some(
-            (t) => t === "review_request" || t === "task_complete" || t === "feedback" || t === "system"
-          );
-          if (!hasActionable) continue;
-
           const now = Date.now();
 
           const sessionProcs = activeProcesses.get(sessionId);
-          const hasRunningProc = sessionProcs?.has(slot.id) === true;
+          const runningProc = sessionProcs?.get(slot.id);
+          const hasRunningProc = runningProc !== undefined && runningProc.exitCode === null;
+          // A one-shot agent (agy -p) whose turn ended is in standby: any unread message — the
+          // person's chat, a broadcast, a teammate — wakes it, in Q&A mode too (it then only
+          // hears the person). A running agent is only restarted for actionable hand-offs.
+          const standby = !hasRunningProc && slot.task_state !== "released";
+          if (standby && qa) {
+            // Q&A mode hands agents only the person's and the orchestrator's messages; teammates'
+            // stay unread until it ends, and must not relaunch the agent again and again
+            const recent = await brokerClient.getMessageLog(sessionId, { limit: 300 }).catch(() => [] as Message[]);
+            const forPerson = recent.some((m) => m.to_slot_id === slot.id && !m.acked_at && (m.from_id === HUMAN_SENDER || m.from_id === "orchestrator"));
+            if (!forPerson) continue;
+          }
+          if (!standby) {
+            // Teammates' messages held during Q&A mode are no reason to restart a running agent
+            if (qa) continue;
+            const hasActionable = inbox.msg_types.some(
+              (t) => t === "review_request" || t === "task_complete" || t === "feedback" || t === "system"
+            );
+            if (!hasActionable) continue;
+          }
 
           // A connected agent is stuck only when messages stay unclaimed past the threshold,
           // UNLESS its process already completed and is in standby, in which case wake it up immediately!
@@ -2407,8 +2481,8 @@ export async function ensureSlotAlive(
   const slot = await brokerClient.getSlot(slotId);
   if (!slot || slot.task_state === 'released') return false;
 
-  const isLive = activeDrivers.isLive(sessionId, slotId) ||
-    activeProcesses.get(sessionId)?.has(slotId) === true;
+  const proc = activeProcesses.get(sessionId)?.get(slotId);
+  const isLive = activeDrivers.isLive(sessionId, slotId) || (proc !== undefined && proc.exitCode === null);
   if (isLive) return true;
 
   try {

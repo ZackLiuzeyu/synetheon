@@ -7,9 +7,11 @@
 //           weekly per model), asked of a short-lived `claude -p` process.
 //   Codex   `account/rateLimits/read` on a short-lived `codex app-server`
 //           (primary = 5-hour window, secondary = weekly).
-//   Gemini  Code Assist `retrieveUserQuota` with the Google login Gemini CLI
-//           stored (per-model daily buckets). The token is only used while it
-//           is valid; Gemini CLI refreshes it whenever it runs.
+//   Gemini  Antigravity CLI (`agy`, what Gemini agents run on): `agy -p /usage`
+//           prints its 5-hour and weekly windows per model pool, answered
+//           locally without a model turn; agy keeps its login in the Keychain.
+//           Without agy: Code Assist `retrieveUserQuota` with the Google login
+//           Gemini CLI stored (per-model daily buckets), used while it is valid.
 // Answers are cached; the dashboard asks while its Usage page is open.
 // ============================================================================
 
@@ -274,7 +276,50 @@ export function geminiWindows(answer: Record<string, any>): PlanWindow[] {
   return windows;
 }
 
+/** `agy -p /usage` lines: "<pool>\t<window> Limit Remaining\t<N>%\t<ISO reset>" → windows. */
+export function antigravityWindows(text: string): PlanWindow[] {
+  const windows: PlanWindow[] = [];
+  for (const line of text.split("\n")) {
+    const cols = line.split("\t").map((c) => c.trim());
+    if (cols.length < 3) continue;
+    const [poolRaw, windowRaw, remainingRaw, resetRaw] = cols as [string, string, string, string | undefined];
+    const remaining = Number.parseFloat(remainingRaw.replace("%", ""));
+    if (!poolRaw || !Number.isFinite(remaining)) continue;
+    const pool = poolRaw.replace(/\bModels\b/, "models");
+    const win = /five.?hour|5.?hour/i.test(windowRaw) ? "5-hour window" : /week/i.test(windowRaw) ? "Weekly" : /day|daily/i.test(windowRaw) ? "Daily" : windowRaw.replace(/\s*Limit Remaining\s*$/i, "");
+    const reset = toMs(resetRaw ?? null);
+    windows.push({
+      id: `agy:${pool}:${win}`.toLowerCase().replace(/\s+/g, "_"),
+      label: `${pool} · ${win}`,
+      usedPercent: pct(100 - remaining),
+      // agy prints the epoch for pools it has no reset time for
+      resetsAt: reset && reset > 86_400_000 ? reset : null,
+    });
+  }
+  return windows;
+}
+
+/** Antigravity's quota from `agy -p /usage`; null when agy is not installed. */
+async function probeAntigravity(): Promise<PlanUsage | null> {
+  const command = commandOf("MULTIAGENTS_AGY_COMMAND", ["agy"]);
+  if (!Bun.which(command[0]!)) return null;
+  const proc = Bun.spawn([...command, "-p", "/usage", "--print-timeout", "45s"], { cwd: tmpdir(), stdin: "ignore", stdout: "pipe", stderr: "pipe", env: process.env });
+  const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, 60_000);
+  try {
+    const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    const windows = antigravityWindows(out);
+    log(LOG_PREFIX, `Antigravity quota: ${windows.length} window(s) (exit ${code})`);
+    if (windows.length) return result("gemini", { plan: "Antigravity", windows });
+    const why = (err || out).trim().split("\n").pop()?.slice(0, 200);
+    return result("gemini", { plan: "Antigravity", note: why ? `Antigravity did not report its quota: ${why}` : "Antigravity did not report its quota. Run `agy` once to sign in." });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function probeGemini(): Promise<PlanUsage> {
+  const agy = await probeAntigravity();
+  if (agy) return agy;
   const file = Bun.file(join(process.env.GEMINI_CLI_HOME ?? homedir(), ".gemini", "oauth_creds.json"));
   if (!(await file.exists())) {
     return result("gemini", {

@@ -58,6 +58,8 @@ describe("plan usage probes", () => {
     process.env.MULTIAGENTS_CLAUDE_COMMAND = `bun ${FAKE_CLAUDE}`;
     process.env.MULTIAGENTS_CODEX_COMMAND = `bun ${FAKE_CODEX}`;
     process.env.GEMINI_CLI_HOME = home;
+    // No Antigravity CLI here: the Gemini probe falls back to the Gemini CLI login
+    process.env.MULTIAGENTS_AGY_COMMAND = "ma-no-such-agy";
     delete process.env.GEMINI_API_KEY;
   });
   afterEach(() => {
@@ -93,5 +95,22 @@ describe("plan usage probes", () => {
     process.env.MULTIAGENTS_CLAUDE_COMMAND = "definitely-not-a-claude-binary";
     const [claude] = await getPlanUsage({ providers: ["claude"] });
     expect(claude).toMatchObject({ ok: false, note: "Claude Code is not installed." });
+  });
+});
+
+describe("antigravityWindows", () => {
+  test("parses agy /usage", async () => {
+    const { antigravityWindows } = await import("../orchestrator/plan-usage.ts");
+    const w = antigravityWindows([
+      "Gemini Models\tWeekly Limit Remaining\t73%\t2026-12-04T03:18:15Z",
+      "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-11-27T08:18:15Z",
+      "Claude and GPT models\tWeekly Limit Remaining\t100%\t1970-01-01T00:00:00Z",
+      "",
+      "some banner line",
+    ].join("\n"));
+    expect(w.map((x) => x.label)).toEqual(["Gemini models · Weekly", "Gemini models · 5-hour window", "Claude and GPT models · Weekly"]);
+    expect(w[0]!.usedPercent).toBe(27);
+    expect(w[0]!.resetsAt).toBe(Date.parse("2026-12-04T03:18:15Z"));
+    expect(w[2]!.resetsAt).toBeNull();
   });
 });

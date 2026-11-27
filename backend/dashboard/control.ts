@@ -114,6 +114,8 @@ export interface WorkflowOptions {
   require_actionable_feedback?: boolean;
   /** Hold the session for a person once everything is approved (human gate). */
   human_release?: boolean;
+  /** Keep agents inside the project directory (default true). */
+  confine?: boolean;
 }
 
 /** Workflow rules every agent of a web-built team is told up front. */
@@ -405,6 +407,18 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /** Project confinement: agents stay inside the project dir; going outside needs approval (see orchestrator/confinement.ts). */
+  async "session/confine"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const enabled = body.enabled === true;
+    await ctx.broker.updateSession({ id: session.id, config_patch: { confine: enabled } });
+    return {
+      message: enabled
+        ? "Project sandbox on: agents work inside the project; anything outside needs your approval."
+        : "Project sandbox off: agents may work anywhere (Gemini/API shells take it on their next start).",
+    };
+  },
+
   async "session/human-gate"(ctx, body) {
     const session = await requireSession(ctx, body);
     const enabled = body.enabled === true;
@@ -443,6 +457,7 @@ const handlers: Record<string, Handler> = {
       agents,
       ...(plan.length ? { plan } : {}),
       human_gate: workflow.human_release === true,
+      confine: workflow.confine !== false,
     }));
   },
 
@@ -658,9 +673,14 @@ const handlers: Record<string, Handler> = {
     const text = str(body, "text").trim();
     if (!text) throw new ApiError("Message is empty");
     if (body.slot_id === "all") {
-      const { delivered_to } = await broadcastToTeam(session.id, text, ctx.broker, undefined, HUMAN_ID);
-      if (delivered_to === 0) throw new ApiError("No connected, unpaused agent to broadcast to", 422);
-      return { message: `Broadcast to ${delivered_to} agent(s)` };
+      const { delivered_to, queued_to } = await broadcastToTeam(session.id, text, ctx.broker, undefined, HUMAN_ID);
+      if (delivered_to + queued_to === 0) throw new ApiError("No unpaused agent to broadcast to", 422);
+      if (queued_to === 0) return { message: `Broadcast to ${delivered_to} agent(s)` };
+      // Disconnected agents read it when they next run (one-shot CLIs are woken by it)
+      return {
+        message: `Broadcast to ${delivered_to} agent(s); queued for ${queued_to} offline agent(s)`,
+        ...(delivered_to === 0 ? { warning: "Nobody is online: the message waits until an agent runs" } : {}),
+      };
     }
     const slot = await requireSlot(ctx, session, body);
     // Ensure the targeted agent is alive and listening before sending

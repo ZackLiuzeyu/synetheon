@@ -5,6 +5,7 @@
 // handoff prompts.
 // ============================================================================
 
+import { codexPolicyFor, confineEnabled } from "./confinement.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
 import type { AgentEvent } from "./monitor.ts";
 import type { CodexDriver } from "./codex-driver.ts";
@@ -12,7 +13,6 @@ import type { ClaudeSession } from "./claude-driver.ts";
 import { FLAP_THRESHOLD, FLAP_WINDOW_MS } from "../shared/constants.ts";
 import { log, safeJsonParse, formatDuration } from "../shared/utils.ts";
 import { relaunchIntoSlot, buildTeamContext, ENRICHED_PATH, codexDeveloperInstructions, slotSettings } from "./launcher.ts";
-import { CODEX_APPROVAL_POLICY } from "./activity.ts";
 
 const LOG_PREFIX = "recovery";
 
@@ -234,7 +234,8 @@ export async function respawnAgent(
 
     const driver = await CD.spawn(projectDir, spawnEnv);
     const settings = slotSettings(slot);
-    driver.settings = { approvalPolicy: CODEX_APPROVAL_POLICY[settings.approvalMode], model: settings.model, effort: settings.effort };
+    const confine = confineEnabled(await brokerClient.getSession(sessionId).catch(() => null));
+    driver.settings = { approvalPolicy: codexPolicyFor(settings.approvalMode, confine), model: settings.model, effort: settings.effort };
     await brokerClient.updateSlot({ id: slotId, status: "connected" });
 
     const developerInstructions = codexDeveloperInstructions(identity);

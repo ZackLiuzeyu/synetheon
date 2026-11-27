@@ -19,6 +19,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { log } from "../shared/utils.ts";
+import { confineCommand, outsideTargets } from "./confinement.ts";
 import { authHeaders, type ApiProvider } from "../shared/providers.ts";
 import type {
   ClaudeEvent, ClaudeEventListener, ClaudePermissionDecision, ClaudePermissionHandler, ClaudeSession, PipedSubprocess,
@@ -43,6 +44,8 @@ export interface ApiDriverOptions {
   firstPrompt: string;
   /** Claude permission mode names: bypassPermissions | acceptEdits | default | auto | plan */
   permissionMode?: string;
+  /** Project confinement: outside paths ask a person, Bash runs in the macOS sandbox */
+  confine?: boolean;
   /** Overrides fetch (tests) */
   fetch?: typeof fetch;
 }
@@ -90,6 +93,8 @@ export class ApiDriver implements ClaudeSession {
   private history: ClaudeEvent[] = [];
   private exitCbs: Array<(code: number) => void> = [];
   private permissionHandler: ClaudePermissionHandler | null = null;
+  /** The running tool call was approved to reach outside the project */
+  private outsideApproved = false;
   private mcpTools: McpTool[] = [];
   private rpcSeq = 0;
   private rpcWaiters = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -433,7 +438,9 @@ export class ApiDriver implements ClaudeSession {
     const input = parseArgs(call.function.arguments);
     if (input === null) return { text: "The arguments were not valid JSON. Call the tool again with a JSON object.", isError: true };
     const eventName = this.eventToolName(name);
-    if (needsApproval(this._mode, eventName)) {
+    // Under confinement a path outside the project is the person's call, whatever the mode
+    const outside = this.opts.confine ? outsideTargets(eventName, input, this.root) : [];
+    if (outside.length || needsApproval(this._mode, eventName)) {
       const decision = await this.askPermission(eventName, input, call.id);
       if (decision.behavior === "deny") return { text: `denied: ${decision.message}`, isError: true };
       if (decision.updatedInput) Object.assign(input, decision.updatedInput);
@@ -442,6 +449,7 @@ export class ApiDriver implements ClaudeSession {
     }
     try {
       if (this.mcpTools.some((t) => t.name === name)) return await this.callTeamTool(name, input);
+      this.outsideApproved = outside.length > 0;
       return await this.runLocalTool(name, input);
     } catch (err) {
       return { text: `Error: ${err instanceof Error ? err.message : String(err)}`, isError: true };
@@ -474,7 +482,7 @@ export class ApiDriver implements ClaudeSession {
       if (mustExist) throw new Error(`${p} does not exist`);
       real = realThroughExistingAncestor(abs);
     }
-    if (real !== this.root && !real.startsWith(this.root + path.sep)) throw new Error(`${p} is outside the project directory`);
+    if (real !== this.root && !real.startsWith(this.root + path.sep) && !this.outsideApproved) throw new Error(`${p} is outside the project directory`);
     return real;
   }
 
@@ -549,7 +557,7 @@ export class ApiDriver implements ClaudeSession {
       case "Bash": {
         const timeout = Math.min(600_000, Math.max(1_000, Number(input.timeout_ms) || COMMAND_TIMEOUT_MS));
         const shell = process.platform === "win32" ? ["cmd", "/c", String(input.command)] : ["bash", "-c", String(input.command)];
-        const child = Bun.spawn(shell, { cwd: this.root, stdout: "pipe", stderr: "pipe", env: this.opts.env });
+        const child = Bun.spawn(this.opts.confine ? confineCommand(shell, this.root) : shell, { cwd: this.root, stdout: "pipe", stderr: "pipe", env: this.opts.env });
         const onAbort = () => { try { child.kill(); } catch { /* gone */ } };
         this.abort?.signal.addEventListener("abort", onAbort);
         const timer = setTimeout(onAbort, timeout);

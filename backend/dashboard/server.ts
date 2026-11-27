@@ -25,6 +25,25 @@ import { handleControl, exportSession, listActivity, awaitingHuman, ApiError, CO
 // --- Configuration ---
 
 const WEB_DASHBOARD_PORT = parseInt(process.env.MULTIAGENTS_WEB_PORT ?? "7900", 10);
+// Bind address: loopback by default. Binding beyond it (LAN access from the mobile
+// apps) requires MULTIAGENTS_WEB_TOKEN, since the API can launch agents.
+const WEB_DASHBOARD_HOST = process.env.MULTIAGENTS_WEB_HOST || "127.0.0.1";
+const WEB_TOKEN = process.env.MULTIAGENTS_WEB_TOKEN || "";
+if (!["127.0.0.1", "localhost", "::1"].includes(WEB_DASHBOARD_HOST) && !WEB_TOKEN) {
+  console.error(`[web-dashboard] Refusing to listen on ${WEB_DASHBOARD_HOST} without MULTIAGENTS_WEB_TOKEN`);
+  process.exit(2);
+}
+
+/** With a token set, every /api and /ws request must carry it (Bearer header or ?token=). */
+function authorized(req: Request, url: URL): boolean {
+  if (!WEB_TOKEN) return true;
+  const header = req.headers.get("authorization") ?? "";
+  const given = header.startsWith("Bearer ") ? header.slice(7) : url.searchParams.get("token") ?? "";
+  if (given.length !== WEB_TOKEN.length) return false;
+  let diff = 0;
+  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ WEB_TOKEN.charCodeAt(i);
+  return diff === 0;
+}
 const BROKER_PORT = resolveBrokerPort();
 const BROKER_URL = brokerUrl();
 const broker = new BrokerClient(BROKER_URL);
@@ -84,6 +103,8 @@ interface DashboardState {
   managedSlots: number[];
   managed: boolean;
   humanGate: boolean;
+  /** Project confinement (on unless the session config turns it off) */
+  confine: boolean;
   /** Q&A mode: the team's work is on hold while the person asks questions */
   qaMode: boolean;
   /** What each busy agent is doing right now, by slot id */
@@ -123,6 +144,7 @@ async function fetchState(sessionId: string | null): Promise<DashboardState> {
     managedSlots: [],
     managed: false,
     humanGate: false,
+    confine: true,
     qaMode: false,
     live: {},
     awaitingHuman: false,
@@ -181,6 +203,7 @@ async function fetchState(sessionId: string | null): Promise<DashboardState> {
     try {
       const config = JSON.parse(session?.config ?? "{}");
       state.humanGate = config.human_gate === true;
+      state.confine = config.confine !== false;
       state.qaMode = !!config.qa_mode;
       state.limits = config.limits && typeof config.limits === "object" ? config.limits : {};
     } catch { /* malformed config */ }
@@ -316,10 +339,14 @@ const ASSETS: Record<string, string> = {
 
 const server = Bun.serve({
   port: WEB_DASHBOARD_PORT,
-  hostname: "127.0.0.1",
+  hostname: WEB_DASHBOARD_HOST,
 
   async fetch(req, server) {
     const url = new URL(req.url);
+
+    if ((url.pathname === "/ws" || url.pathname.startsWith("/api/")) && !authorized(req, url)) {
+      return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
 
     // WebSocket upgrade
     if (url.pathname === "/ws") {
@@ -515,7 +542,7 @@ function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-console.error(`[web-dashboard] Listening on http://127.0.0.1:${WEB_DASHBOARD_PORT}`);
+console.error(`[web-dashboard] Listening on http://${WEB_DASHBOARD_HOST}:${WEB_DASHBOARD_PORT}${WEB_TOKEN ? " (token required)" : ""}`);
 console.error(`[web-dashboard] Session: ${sessionId ?? "(none — waiting for session)"}`);
 
 // Auto-open in browser (skip in test mode)
