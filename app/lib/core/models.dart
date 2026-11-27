@@ -187,6 +187,41 @@ class Knowledge {
   int get updatedAt => _int(raw['updated_at']) ?? 0;
 }
 
+/// A cross-review (backend shared/reviews.ts): a deliverable reviewed by agents of other vendors.
+class ReviewParty {
+  ReviewParty(this.raw);
+  final Json raw;
+  int get slot => _int(raw['slot']) ?? 0;
+  String get name => raw['name'] as String? ?? '';
+  String get type => raw['type'] as String? ?? '';
+}
+
+class ReviewVerdict extends ReviewParty {
+  ReviewVerdict(super.raw);
+  String get verdict => raw['verdict'] as String? ?? '';
+  String get points => raw['points'] as String? ?? '';
+}
+
+class Review {
+  Review(this.raw);
+  final Json raw;
+  String get id => raw['id'] as String? ?? '';
+  String get title => raw['title'] as String? ?? '';
+  String get kind => raw['kind'] as String? ?? 'other';
+  String get artifact => raw['artifact'] as String? ?? '';
+  String? get notes => raw['notes'] as String?;
+  String get status => raw['status'] as String? ?? 'pending';
+  String? get dispute => raw['dispute'] as String?;
+  int get round => _int(raw['round']) ?? 1;
+  int get updatedAt => _int(raw['updated_at']) ?? 0;
+  ReviewParty get author => ReviewParty(_obj(raw['requested_by']));
+  List<ReviewParty> get reviewers => _list(raw['reviewers'], ReviewParty.new);
+  List<ReviewParty> get waitingFor => _list(raw['waiting_for'], ReviewParty.new);
+  List<ReviewVerdict> get verdicts => _list(raw['verdicts'], ReviewVerdict.new);
+  Json? get reply => raw['reply'] is Map ? _obj(raw['reply']) : null;
+  Json? get decision => raw['decision'] is Map ? _obj(raw['decision']) : null;
+}
+
 class Approval {
   Approval(this.raw);
   final Json raw;
@@ -233,6 +268,7 @@ class DashboardState {
       fileOwnership = _list(raw['fileOwnership'], Ownership.new),
       plan = raw['plan'] is Map ? Plan((raw['plan'] as Map).cast()) : null,
       knowledge = _list(raw['knowledge'], Knowledge.new),
+      reviews = _list(raw['reviews'], Review.new),
       approvals = _list(raw['approvals'], Approval.new),
       live = {
         for (final e in _obj(raw['live']).entries)
@@ -258,6 +294,7 @@ class DashboardState {
   final List<Ownership> fileOwnership;
   final Plan? plan;
   final List<Knowledge> knowledge;
+  final List<Review> reviews;
   final List<Approval> approvals;
   final Map<int, LiveActivity> live;
   final Map<String, num> limits;

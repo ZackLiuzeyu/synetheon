@@ -13,6 +13,7 @@ export const ALL_TOOLS = [
   "acquire_file", "release_file", "view_file_locks", "get_history",
   "store_knowledge", "query_knowledge", "remove_knowledge",
   "verify_reference", "check_references", "search_literature",
+  "request_review", "submit_review", "respond_review", "get_review", "journal_guide",
 ] as const;
 
 export const SHORT_PROTOCOL = `
@@ -24,7 +25,8 @@ export const SHORT_PROTOCOL = `
 5. Review loop: signal_done → reviewer submit_feedback(actionable=true) → fix every item → signal_done again → approve. Reviewers/QA: start the moment a teammate reaches done_pending_review, cite file:line, mark [BLOCKING] vs [SUGGESTION], approve only with zero blocking items.
 6. Keep update_plan current. store_knowledge for decisions, discoveries and blockers; query_knowledge before deciding.
 7. Blocked by missing infrastructure, credentials, or a teammate silent after 3 messages? send_message(to_id="orchestrator", "BLOCKED: <what and why>").
-8. The session ends only when every engineer is approved by reviewer and QA and the plan is 100% done.`;
+8. The session ends only when every engineer is approved by reviewer and QA and the plan is 100% done.
+9. Cross-review: finished proposals, analyses, figures and drafts go through request_review (teammates of other vendors check them independently with submit_review); when reviewers disagree the person decides — never settle it yourselves.`;
 
 export const FULL_PROTOCOL = `
 

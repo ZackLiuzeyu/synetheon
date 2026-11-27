@@ -19,6 +19,28 @@ import {
   ListResourcesRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { BrokerClient } from "../shared/broker-client.ts";
+import {
+  aggregateReviews,
+  formatReview,
+  isReviewEntry,
+  outcomeMessage,
+  party,
+  pickReviewers,
+  replyKey,
+  requestKey,
+  REVIEW_CATEGORY,
+  reviewRequestMessage,
+  VERDICTS,
+  verdictKey,
+  type Reply,
+  type Review,
+  type ReviewRequest,
+  type Verdict,
+  type VerdictEntry,
+} from "../shared/reviews.ts";
+import { journalGuide } from "../shared/journals.ts";
+
+const clipText = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 import type {
   AgentType,
   PeerId,
@@ -421,6 +443,70 @@ const TOOLS = [
         limit: { type: "number" as const, description: "1-20, default 8" },
       },
       required: ["query"],
+    },
+  },
+  // --- Cross-review (shared/reviews.ts): independent review by agents of other vendors ---
+  {
+    name: "request_review",
+    description:
+      "Ask teammates from OTHER vendors (Claude / Codex / Gemini) to review a deliverable independently: a proposal, analysis, figure, manuscript section, code or statistics. Reviewers are picked automatically (one per other vendor, reviewer roles first) unless you name slot ids. If they all pass it, carry on; if they all ask for changes, fix and call again with the same review_id (next round); if they disagree, it goes to the person to decide. Use it at the end of every stage and before any claim leaves the team.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        title: { type: "string" as const, description: "What is being reviewed, e.g. \"DEG analysis of GSE32591\"" },
+        artifact: { type: "string" as const, description: "Where it is: file paths, commands to reproduce, or the text itself" },
+        kind: { type: "string" as const, description: "proposal | literature | analysis | statistics | figure | manuscript | code | other" },
+        notes: { type: "string" as const, description: "What you want checked, known weaknesses" },
+        reviewers: { type: "array" as const, items: { type: "number" as const }, description: "Slot ids (optional)" },
+        review_id: { type: "string" as const, description: "Resubmit a revised version of an existing review (starts the next round)" },
+      },
+      required: ["title", "artifact"],
+    },
+  },
+  {
+    name: "submit_review",
+    description:
+      "Submit your independent verdict on a review you were asked for: accept (correct as is), minor (correct, small fixes), major (must change before it is used) or reject (wrong or unsupported). Give numbered points, each with its location (file:line, figure panel, sentence) and the fix; mark [BLOCKING] the ones that must change. Check the artifact itself and recompute what you can.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        review_id: { type: "string" as const },
+        verdict: { type: "string" as const, enum: ["accept", "minor", "major", "reject"] },
+        points: { type: "string" as const, description: "Numbered points" },
+      },
+      required: ["review_id", "verdict", "points"],
+    },
+  },
+  {
+    name: "respond_review",
+    description:
+      "As the author, answer the reviewers once their verdicts are in: stance \"accept\" (you will apply the points) or \"dispute\" (you think a point is wrong — give the evidence; the person then decides).",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        review_id: { type: "string" as const },
+        stance: { type: "string" as const, enum: ["accept", "dispute"] },
+        reply: { type: "string" as const },
+      },
+      required: ["review_id", "stance", "reply"],
+    },
+  },
+  {
+    name: "get_review",
+    description: "Show one review (verdicts, reply, the person's ruling) or, without review_id, every review of the session and its status.",
+    inputSchema: {
+      type: "object" as const,
+      properties: { review_id: { type: "string" as const } },
+    },
+  },
+  // --- Journal requirements (skills/medical-paper/journals.json) ---
+  {
+    name: "journal_guide",
+    description:
+      "Author guidelines of a journal: article types and limits, abstract, sections, references, figure specs (formats, dpi, widths, fonts, panel labels), tables, required statements, and the official link. Without a journal, lists the journals on file. Each fact is marked verified (read from the official page) or not; always open the link before submission.",
+    inputSchema: {
+      type: "object" as const,
+      properties: { journal: { type: "string" as const, description: "Name or abbreviation, e.g. \"Frontiers in Immunology\", \"PLOS ONE\", \"BMC Bioinformatics\"" } },
     },
   },
 ];
@@ -991,6 +1077,16 @@ export abstract class BaseAdapter {
           return this.handleCheckReferences(args as { references?: unknown });
         case "search_literature":
           return this.handleSearchLiterature(args as { query?: string; limit?: number });
+        case "request_review":
+          return this.handleRequestReview(args as any);
+        case "submit_review":
+          return this.handleSubmitReview(args as any);
+        case "respond_review":
+          return this.handleRespondReview(args as any);
+        case "get_review":
+          return this.handleGetReview(args as any);
+        case "journal_guide":
+          return this.textResult(journalGuide((args as { journal?: string })?.journal));
         default:
           throw new Error(`Unknown tool: ${name}`);
       }
@@ -1650,6 +1746,146 @@ export abstract class BaseAdapter {
     }
   }
 
+  // --- Cross-review ---
+
+  private async reviews(): Promise<Review[]> {
+    const entries = await this.broker.listKnowledge(this.sessionId!, REVIEW_CATEGORY as KnowledgeCategory);
+    return aggregateReviews(entries);
+  }
+
+  private async putReview(key: string, value: unknown) {
+    await this.broker.putKnowledge({
+      session_id: this.sessionId!,
+      key,
+      value: JSON.stringify(value),
+      category: REVIEW_CATEGORY as KnowledgeCategory,
+      slot_id: this.mySlot?.id ?? undefined,
+      slot_name: this.mySlot?.display_name ?? undefined,
+    });
+  }
+
+  private async tell(toSlot: number | "human", text: string) {
+    if (!this.myId) return;
+    await this.broker
+      .sendMessage(
+        toSlot === "human"
+          ? { from_id: this.myId, to_id: "human", text, session_id: this.sessionId ?? undefined }
+          : { from_id: this.myId, to_slot_id: toSlot, text, session_id: this.sessionId ?? undefined },
+      )
+      .catch(() => {});
+  }
+
+  /** Once every verdict of the round is in: tell the author, and the person when it is disputed. */
+  private async announceOutcome(id: string) {
+    const r = (await this.reviews()).find((x) => x.id === id);
+    if (!r || r.status === "pending" || r.status === "decided") return;
+    const msg = outcomeMessage(r);
+    if (r.requested_by.slot !== this.mySlot?.id) await this.tell(r.requested_by.slot, msg);
+    if (r.status === "disputed") await this.tell("human", `${msg}\n\nPlease rule on it in the Reviews tab.`);
+  }
+
+  protected async handleRequestReview(args: { title?: string; artifact?: string; kind?: string; notes?: string; reviewers?: unknown; review_id?: string }) {
+    if (!this.sessionId || !this.mySlot) return this.errorResult("Not in a session — reviews need a team.");
+    if (!args?.title?.trim() || !args?.artifact?.trim()) return this.errorResult("title and artifact are required");
+    const team = await this.broker.listSlots(this.sessionId);
+    const all = await this.reviews();
+    let reviewers: Slot[];
+    const named = Array.isArray(args.reviewers) ? args.reviewers.map(Number).filter((n) => Number.isInteger(n)) : [];
+    if (named.length) {
+      reviewers = team.filter((s) => named.includes(s.id) && s.id !== this.mySlot!.id);
+      if (!reviewers.length) return this.errorResult(`None of slots ${named.join(", ")} is a teammate you can ask.`);
+    } else {
+      const prev = args.review_id ? all.find((r) => r.id === args.review_id) : undefined;
+      reviewers = prev ? team.filter((s) => prev.reviewers.some((p) => p.slot === s.id)) : pickReviewers(this.mySlot, team);
+      if (!reviewers.length) return this.errorResult("No teammate to review it — add an agent first.");
+    }
+    let id: string;
+    let round = 1;
+    if (args.review_id) {
+      const prev = all.find((r) => r.id === args.review_id);
+      if (!prev) return this.errorResult(`No review ${args.review_id}`);
+      if (prev.requested_by.slot !== this.mySlot.id) return this.errorResult(`Review ${prev.id} belongs to ${prev.requested_by.name}.`);
+      id = prev.id;
+      round = prev.round + 1;
+    } else {
+      let n = all.length + 1;
+      while (all.some((r) => r.id === `R${n}`)) n++;
+      id = `R${n}`;
+    }
+    const req: ReviewRequest = {
+      id,
+      title: args.title.trim(),
+      kind: (args.kind ?? "other").trim() || "other",
+      artifact: args.artifact.trim(),
+      notes: args.notes?.trim() || undefined,
+      requested_by: party(this.mySlot),
+      reviewers: reviewers.map(party),
+      round,
+      created_at: Date.now(),
+    };
+    await this.putReview(requestKey(id), req);
+    for (const r of reviewers) await this.tell(r.id, reviewRequestMessage(req));
+    const sameVendor = reviewers.every((r) => r.agent_type === this.mySlot!.agent_type);
+    return this.textResult(
+      `Review ${id} (round ${round}) sent to ${req.reviewers.map((r) => `${r.name} [${r.type}]`).join(", ")}.` +
+        (sameVendor ? " (No teammate from another vendor — reviewers use the same CLI as you.)" : "") +
+        " Keep working on something else; their verdicts will arrive as messages.",
+    );
+  }
+
+  protected async handleSubmitReview(args: { review_id?: string; verdict?: string; points?: string }) {
+    if (!this.sessionId || !this.mySlot) return this.errorResult("Not in a session.");
+    const r = (await this.reviews()).find((x) => x.id === args?.review_id);
+    if (!r) return this.errorResult(`No review ${args?.review_id}`);
+    if (!r.reviewers.some((p) => p.slot === this.mySlot!.id)) return this.errorResult(`You are not a reviewer of ${r.id}.`);
+    if (r.status === "decided") return this.errorResult(`${r.id} round ${r.round} was already decided by the person.`);
+    const verdict = String(args.verdict ?? "").toLowerCase() as Verdict;
+    if (!VERDICTS.includes(verdict)) return this.errorResult(`verdict must be one of ${VERDICTS.join(", ")}`);
+    if (!args.points?.trim()) return this.errorResult("points are required — say what you checked and what must change.");
+    const v: VerdictEntry = { ...party(this.mySlot), verdict, points: args.points.trim(), round: r.round, at: Date.now() };
+    await this.putReview(verdictKey(r.id, r.round, this.mySlot.id), v);
+    const after = (await this.reviews()).find((x) => x.id === r.id)!;
+    if (after.status !== "pending") await this.announceOutcome(r.id);
+    return this.textResult(
+      `Verdict recorded for ${r.id}: ${verdict}.` +
+        (after.status === "pending" ? ` Waiting for ${after.waiting_for.map((x) => x.name).join(", ")}.` : ` Outcome: ${after.status}.\n\n${formatReview(after)}`),
+    );
+  }
+
+  protected async handleRespondReview(args: { review_id?: string; stance?: string; reply?: string }) {
+    if (!this.sessionId || !this.mySlot) return this.errorResult("Not in a session.");
+    const r = (await this.reviews()).find((x) => x.id === args?.review_id);
+    if (!r) return this.errorResult(`No review ${args?.review_id}`);
+    if (r.requested_by.slot !== this.mySlot.id) return this.errorResult(`Only the author (${r.requested_by.name}) answers ${r.id}.`);
+    if (r.status === "pending") return this.errorResult(`Still waiting for ${r.waiting_for.map((x) => x.name).join(", ")}.`);
+    const stance = args.stance === "dispute" ? "dispute" : "accept";
+    if (!args.reply?.trim()) return this.errorResult("reply is required");
+    const reply: Reply = { stance, text: args.reply.trim(), round: r.round, at: Date.now() };
+    await this.putReview(replyKey(r.id, r.round), reply);
+    for (const p of r.reviewers) await this.tell(p.slot, `REVIEW ${r.id}: the author ${stance === "dispute" ? "disputes your points" : "accepts your points"} — ${clipText(reply.text, 1500)}`);
+    if (stance === "dispute") await this.announceOutcome(r.id);
+    return this.textResult(stance === "dispute" ? `Dispute recorded; ${r.id} went to the person to decide. Wait for their ruling.` : `Recorded. Apply the points, then request_review with review_id "${r.id}" if they were major.`);
+  }
+
+  protected async handleGetReview(args: { review_id?: string }) {
+    if (!this.sessionId) return this.errorResult("Not in a session.");
+    const all = await this.reviews();
+    if (args?.review_id) {
+      const r = all.find((x) => x.id === args.review_id);
+      return r ? this.textResult(formatReview(r, this.mySlot?.id)) : this.errorResult(`No review ${args.review_id}`);
+    }
+    if (!all.length) return this.textResult("No reviews yet. Use request_review.");
+    const me = this.mySlot?.id;
+    return this.textResult(
+      all
+        .map((r) => {
+          const role = r.requested_by.slot === me ? " · yours" : r.waiting_for.some((p) => p.slot === me) ? " · YOUR VERDICT IS DUE" : "";
+          return `${r.id} [${r.status}] round ${r.round} — ${r.kind}: ${r.title} (by ${r.requested_by.name})${role}`;
+        })
+        .join("\n"),
+    );
+  }
+
   // --- Literature ---
 
   protected async handleVerifyReference(args: RefInput) {
@@ -1693,7 +1929,9 @@ export abstract class BaseAdapter {
         return { content: [{ type: "text" as const, text: `[${entry.category}] ${entry.key}${by}:\n${entry.value}` }] };
       }
 
-      const entries = await this.broker.listKnowledge(this.sessionId, args.category as KnowledgeCategory | undefined);
+      const entries = (await this.broker.listKnowledge(this.sessionId, args.category as KnowledgeCategory | undefined)).filter(
+        (e) => args.category === REVIEW_CATEGORY || !isReviewEntry(e),
+      );
       if (!entries.length) {
         return { content: [{ type: "text" as const, text: "No knowledge entries found. You can add entries with store_knowledge." }] };
       }
@@ -1712,6 +1950,7 @@ export abstract class BaseAdapter {
     if (!this.sessionId) {
       return { content: [{ type: "text" as const, text: "Not in a session — knowledge requires a session." }], isError: true };
     }
+    if (String(args?.key ?? "").startsWith("review:")) return this.errorResult("Review records can't be removed.");
     try {
       await this.broker.deleteKnowledge(this.sessionId, args.key);
       return { content: [{ type: "text" as const, text: `Removed knowledge entry "${args.key}".` }] };

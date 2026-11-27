@@ -3,3 +3,4 @@ app/build/
 app/.dart_tool/
 .DS_Store
 *.log
+__pycache__/

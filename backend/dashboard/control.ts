@@ -8,6 +8,8 @@
 // records (messages, plan, knowledge, locks, guardrails) go to the broker.
 // ============================================================================
 
+import { aggregateReviews, decisionKey, REVIEW_CATEGORY } from "../shared/reviews.ts";
+import { listJournals } from "../shared/journals.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
 import type { AgentLaunchConfig, AgentType, ApprovalMode, KnowledgeCategory, Session, Slot } from "../shared/types.ts";
 import { safeJsonParse } from "../shared/utils.ts";
@@ -807,7 +809,43 @@ const handlers: Record<string, Handler> = {
     });
   },
 
+  // ---- Cross-review: the person's ruling on a disputed review ----
+
+  async "reviews/decide"(ctx, body) {
+    const session = await requireSession(ctx, body);
+    const id = str(body, "review_id");
+    const ruling = str(body, "ruling");
+    if (!["accept", "revise", "reject"].includes(ruling)) throw new ApiError("ruling must be accept, revise or reject");
+    const text = str(body, "text", { optional: true }) ?? "";
+    const r = aggregateReviews(await ctx.broker.listKnowledge(session.id)).find((x) => x.id === id);
+    if (!r) throw new ApiError(`No review ${id}`);
+    const decision = { ruling, text, round: r.round, at: Date.now() };
+    await ctx.broker.putKnowledge({
+      session_id: session.id,
+      key: decisionKey(r.id, r.round),
+      value: JSON.stringify(decision),
+      category: REVIEW_CATEGORY,
+      slot_name: "Human",
+    });
+    const what = { accept: "accepted as is", revise: "must be revised", reject: "is rejected" }[ruling as "accept" | "revise" | "reject"];
+    const msg =
+      `RULING on review ${r.id} (${r.title}): it ${what}.` +
+      (text ? `\nThe person says: ${text}` : "") +
+      (ruling === "revise" ? `\n${r.requested_by.name}: revise it, then request_review with review_id "${r.id}".` : "");
+    for (const slot of new Set([r.requested_by.slot, ...r.reviewers.map((p) => p.slot)])) {
+      await ctx.broker.sendMessage({ from_id: HUMAN_ID, to_slot_id: slot, text: msg, msg_type: "chat", session_id: session.id }).catch(() => {});
+    }
+    return { ok: true, decision };
+  },
+
+  // ---- Journal requirements (skills/medical-paper/journals.json) ----
+
+  async "journals/list"() {
+    return { journals: listJournals() };
+  },
+
   async "knowledge/delete"(ctx, body) {
+    if (String(body?.key ?? "").startsWith("review:")) throw new ApiError("Review records can't be removed here");
     const session = await requireSession(ctx, body);
     return await ctx.broker.deleteKnowledge(session.id, str(body, "key"));
   },

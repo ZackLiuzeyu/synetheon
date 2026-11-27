@@ -19,7 +19,7 @@ enum ConnMode { local, remote }
 
 enum WsStatus { connecting, live, reconnecting }
 
-const kTabs = ['chat', 'activity', 'changes', 'terminal', 'agents', 'plan', 'knowledge', 'files', 'stats'];
+const kTabs = ['chat', 'activity', 'changes', 'terminal', 'agents', 'plan', 'reviews', 'knowledge', 'files', 'stats'];
 
 class AppController extends ChangeNotifier {
   AppController(this.prefs) {

@@ -34,10 +34,26 @@ exists to prevent those three.
    primary, which limitations matter, authorship, target journal) are raised to the person
    with `send_message(to_id="human")`, with options and a recommendation — not decided silently.
 
+## Defaults
+
+- **Writing style and layout: `references/house-style.md`** — distilled from a supervisor's
+  edits of a real manuscript (one-paragraph abstract, three-paragraph introduction, declarative
+  Results headings, spaces around every operator, Times New Roman 10 pt / 1.5 lines / line
+  numbers). Draft in `templates/manuscript-skeleton.md`'s structure and build the Word file with
+  `python3 templates/md2docx.py manuscript.md manuscript.docx`.
+- **Target journal: `journal_guide`** (data in `journals.json`, 78 journals with links; figure
+  and text rules for Frontiers, PLOS, BMC, Nature Portfolio, OUP, Wiley, Elsevier, Cell, MDPI).
+  The journal's rules override the house style where they differ. Each entry says whether it
+  was read from the official page; confirm on the link before submission.
+- **Cross-review: `request_review`** at the end of every stage — teammates of other vendors
+  check the work independently; disagreements go to the person.
+- The research before writing has its own skills: `research-proposal` (literature search,
+  gap analysis, topic scoring) and `bioinformatics-analysis` (analysis, figures).
+
 ## Workflow
 
-1. **Identify** the article type, study design and target journal (ask if unknown). Read the
-   journal's author instructions if available in the project; otherwise follow ICMJE.
+1. **Identify** the article type, study design and target journal (ask if unknown). Call
+   `journal_guide` for the journal; with no journal, use the house style and ICMJE.
 2. **Choose the reporting guideline** → `references/reporting-guidelines.md`. Store the choice
    with `store_knowledge(key="reporting-guideline", ...)` so the team uses the same one.
 3. **Outline** section by section → `references/sections.md`. Agree the outline (key message,
@@ -50,7 +66,7 @@ exists to prevent those three.
 6. **Statistics** → `references/statistics.md`. Every estimate with its 95% CI; exact p values.
 7. **Language** → `references/language.md` (English or Chinese academic style, nomenclature,
    units, abbreviations).
-8. **Check**: reporting checklist complete, `check_references` clean, numbers in abstract =
+8. **Check** (house-style checklist, section 4): reporting checklist complete, `check_references` clean, numbers in abstract =
    results = tables, every figure/table cited in the text in order, word count within limit.
 9. **Submit / revise** → `references/submission.md` and `templates/` (cover letter, response
    to reviewers point by point).
@@ -70,6 +86,9 @@ number of events per group"), not general impressions.
 
 ## Files
 
+- `references/house-style.md` — the default style and Word layout (supervisor-derived)
+- `templates/manuscript-skeleton.md`, `templates/md2docx.py`, `templates/house-style.docx`
+- `journals.json` — journal requirements (read through `journal_guide`)
 - `references/reporting-guidelines.md` — design → guideline, and the items reviewers check most
 - `references/sections.md` — title, abstract, introduction, methods, results, discussion
 - `references/statistics.md` — how to report analyses and estimates

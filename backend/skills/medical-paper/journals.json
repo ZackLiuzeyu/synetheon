@@ -1,0 +1,1244 @@
+{
+ "checked": "2026-11-27",
+ "how_to_read": "Each journal inherits its publisher's rules ('rules'); 'overrides' replace them. status: verified = read from the official page on the date checked; publisher-wide = from the publisher's general page, the journal may differ; unverified = not read from an official page (links, or long-standing standards) — always confirm on the journal page before submission.",
+ "publishers": {
+  "frontiers": {
+   "publisher": "Frontiers",
+   "status": "verified",
+   "sources": [
+    "https://www.frontiersin.org/guidelines/author-guidelines"
+   ],
+   "text": {
+    "sections": "Abstract, Introduction (succinct, no subheadings), Materials and Methods, Results, Discussion; ethics statement inside Materials and Methods",
+    "abstract": "Single paragraph, structured as the article type suggests (IMRaD); no references, figures or tables cited; trial registry ID if applicable. Word limit: not stated on the shared page.",
+    "keywords": "5–8",
+    "length": "Counted without abstract, section titles, captions, tables, funding, acknowledgments, references; state word count and figure/table count on the first page",
+    "layout": "Single-spaced, page and line numbers, up to 5 heading levels; Word or LaTeX templates offered",
+    "references": "Harvard (author–date, e.g. (Tahimic et al., 2013)) or Vancouver (numbered, e.g. (1)) depending on the journal — check the journal's own page",
+    "statements": "Generative-AI use acknowledged (tool, version, model); 200-word scope statement at submission (not published); funding statement"
+   },
+   "figures": {
+    "formats": "TIFF, JPEG; EPS on acceptance",
+    "color": "RGB",
+    "dpi": "300 dpi at final size",
+    "widths": "1 column 85 mm; 2 columns 180 mm; no taller than one page",
+    "fonts": "Family not mandated; smallest text ≥ 8 pt at final size (chemical structures: Arial 8 pt)",
+    "lines": "≥ 2 pt, unbroken",
+    "panel_labels": "(A), (B), (C) — bold capitals in parentheses; do not put labels over the image",
+    "legends": "At the end of the manuscript, starting \"Figure 1.\"; figures uploaded individually in citation order"
+   },
+   "tables": "Editable Word/LaTeX at the end of the manuscript; caption \"Table 1\" above as one paragraph; large tables to supplementary material"
+  },
+  "plos": {
+   "publisher": "PLOS",
+   "status": "verified",
+   "sources": [
+    "https://journals.plos.org/plosone/s/submission-guidelines",
+    "https://journals.plos.org/plosone/s/figures",
+    "https://journals.plos.org/plosone/s/tables"
+   ],
+   "text": {
+    "sections": "Title page, Abstract, Introduction (in this order); Materials and Methods, Results, Discussion, Conclusions (any order, renamable); Acknowledgments, References, Supporting information captions",
+    "abstract": "≤ 300 words, no citations, avoid abbreviations",
+    "title": "Full title ≤ 250 characters, short title ≤ 100; sentence case",
+    "length": "No limit",
+    "layout": "Double-spaced, continuous line numbers, page numbers, single column, ≤ 3 heading levels, no footnotes; DOC/DOCX/RTF (LaTeX as PDF)",
+    "references": "Vancouver (ICMJE), numbered in square brackets in citation order; first six authors then \"et al.\"; NCBI journal abbreviations; \"doi: 10.xxxx/...\" — e.g. Hou WR, Hou YL, Wu GF, Song Y, Su XL, Sun B, et al. …",
+    "statements": "Data availability (public repository, DOI/accession; no 'data not shown'); IRB name and consent type in Methods; animal committee and permit numbers; funding and competing interests entered in the submission form; CRediT contributions"
+   },
+   "figures": {
+    "formats": "TIFF (LZW, flattened, no alpha) or EPS only; no LaTeX-generated vector EPS",
+    "color": "RGB 8-bit or grayscale",
+    "dpi": "300–600 dpi",
+    "widths": "Min 6.68 cm (789 px @300 dpi); max 19.05 cm (2250 px); max height 22.23 cm (2625 px); ≤ 13.2 cm to sit in the text column",
+    "fonts": "Arial, Times or Symbol only, 8–12 pt; embed fonts or outline text in EPS",
+    "file_size": "≤ 10 MB per figure",
+    "panel_labels": "Lettered panels, referred to as (A) or (a) in the legend; all panels in one file",
+    "legends": "In the manuscript right after the paragraph where the figure is first cited; \"Fig 1.\" + title ≤ 15 words; no captions inside the image; files named Fig1.tif",
+    "other": "Original uncropped blots/gels as S1_raw_images PDF before acceptance"
+   },
+   "tables": "Editable cell-based tables directly after the first citing paragraph; \"Table 1\" + title above, footnotes below; no images or text boxes inside"
+  },
+  "bmc": {
+   "publisher": "BMC / Springer Nature",
+   "status": "unverified",
+   "sources": [
+    "https://www.biomedcentral.com/getpublished/writing-resources/data-presentation"
+   ],
+   "note": "BMC journal pages now redirect to link.springer.com and refuse automated reading; the figure sizes below come from BMC's data-presentation page, the text rules are BMC's long-standing standard. Check the journal's submission guidelines before submitting.",
+   "text": {
+    "sections": "Title page; Abstract; Keywords; Background; Methods; Results; Discussion; Conclusions; List of abbreviations; Declarations (Ethics approval and consent to participate, Consent for publication, Availability of data and materials, Competing interests, Funding, Authors' contributions, Acknowledgements); References",
+    "abstract": "Structured: Background, Methods, Results, Conclusions; usually ≤ 350 words (journal-specific)",
+    "keywords": "3–10",
+    "layout": "Double-spaced with line and page numbers recommended",
+    "references": "Vancouver, numbered in square brackets in order of citation; e.g. Smith JJ. The world of science. Am J Sci. 1999;36:234–5. (EndNote 'BMC' style: Author AA, Author BB: Title. J Abbrev Year, Vol(Issue):pages.)"
+   },
+   "figures": {
+    "formats": "TIFF, EPS, PDF, PNG, JPEG (vector preferred for graphs)",
+    "dpi": "Photographs ≥ 300 dpi at final width",
+    "widths": "Half page 85 mm; full page 170 mm (176 mm on another BMC page); max height 225 mm including legend",
+    "fonts": "Not stated on the pages read — use Arial/Helvetica 8–12 pt",
+    "panel_labels": "Multi-panel figures as one composite file; labels a/b/c or A/B/C as used consistently",
+    "legends": "In the manuscript after the references (title ≤ 15 words + description); not in the figure file"
+   },
+   "tables": "Editable, in the manuscript after the figure legends (or at first citation); larger datasets as additional files"
+  },
+  "nature": {
+   "publisher": "Springer Nature (Nature Portfolio)",
+   "status": "publisher-wide",
+   "sources": [
+    "https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/"
+   ],
+   "note": "Journal pages require sign-in for automated readers; figure rules are from the Nature Research figure guide, which covers the portfolio.",
+   "figures": {
+    "formats": "Vector panels as PDF or EPS preferred; editable text (not outlined), fonts embedded (TrueType 2 or 42)",
+    "color": "RGB; accessible palette, avoid coloured text, solid fills not patterns",
+    "dpi": "Images ≥ 300 dpi, 450 dpi or more preferred",
+    "widths": "89 mm single column, 183 mm double column (Nature figure guide)",
+    "fonts": "Sans-serif (Arial or Helvetica), 5–7 pt",
+    "panel_labels": "8 pt bold upright lowercase a, b, c",
+    "axes": "Axis lines and ticks; units in parentheses"
+   }
+  },
+  "oup": {
+   "publisher": "Oxford University Press",
+   "status": "verified",
+   "sources": [
+    "https://academic.oup.com/nar/pages/General_Instructions"
+   ],
+   "text": {
+    "statements": "Data availability statement required; data and code in public repositories (Zenodo/Figshare DOI for software); Author Contributions (CRediT encouraged); ethics approval and permit numbers in Methods; AI use disclosed in cover letter and Methods or Acknowledgements; ≥ 6 suggested reviewers (NAR family)"
+   },
+   "figures": {
+    "note": "Figure specs not stated on the general-instructions pages read; follow the journal's author guidelines"
+   }
+  },
+  "wiley": {
+   "publisher": "Wiley",
+   "status": "publisher-wide",
+   "sources": [
+    "https://authors.wiley.com/author-resources/Journal-Authors/Prepare/manuscript-preparation-guidelines.html/figure-preparation.html"
+   ],
+   "note": "Wiley journal pages returned 403 to automated reading; figure rules below are Wiley-wide.",
+   "figures": {
+    "formats": "Line art PDF; images PNG or TIFF",
+    "dpi": "Line art 600 dpi; images 300 dpi (mixed figures follow line-art)",
+    "widths": "80–180 mm (≥ 1800 px wide)",
+    "file_size": "< 10 MB per figure",
+    "legends": "Separate 'Figure legends' section after the references; files named Figure_1.tif",
+    "other": "Composite images need clear dividing lines; uncropped blots as supplementary; scale bars on micrographs; keep originals 5 years"
+   }
+  },
+  "elsevier": {
+   "publisher": "Elsevier",
+   "status": "publisher-wide",
+   "sources": [
+    "https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing",
+    "https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-formats-checklist"
+   ],
+   "note": "Journal guide pages returned 403; artwork rules are Elsevier-wide and journals may override them.",
+   "figures": {
+    "formats": "EPS/PDF for vector, TIFF for halftones; JPEG and Office files accepted",
+    "color": "RGB",
+    "dpi": "Halftone 300 dpi; combination 500 dpi; line art 1000 dpi",
+    "widths": "Minimal 30 mm; single column 90 mm; 1.5 column 140 mm; double column 190 mm",
+    "fonts": "7 pt normal text at final size, ≥ 6 pt for sub/superscripts",
+    "legends": "Captions separately, not on the figure"
+   }
+  },
+  "cell": {
+   "publisher": "Cell Press",
+   "status": "unverified",
+   "sources": [
+    "https://www.cell.com/figureguidelines"
+   ],
+   "note": "cell.com refuses automated reading. Cell Press standard (check the figure guidelines): Highlights, eTOC blurb, graphical abstract and STAR Methods with Key Resources Table.",
+   "text": {
+    "sections": "Summary (≤ 150 words, unstructured), Highlights (3–4 bullets ≤ 85 characters), graphical abstract, Introduction, Results, Discussion, Limitations of the study, STAR Methods (Key resources table, Resource availability, Experimental model details, Method details, Quantification and statistical analysis)",
+    "references": "Author–date in text, alphabetical list (Cell style)"
+   },
+   "figures": {
+    "fonts": "Arial or Helvetica is the usual Cell Press requirement",
+    "widths": "Typically 85 mm (1 column), 114 mm (1.5) and 174 mm (2 columns) — confirm on the figure guidelines page"
+   }
+  },
+  "mdpi": {
+   "publisher": "MDPI",
+   "status": "unverified",
+   "sources": [
+    "https://www.mdpi.com/authors/layout"
+   ],
+   "note": "Not read from the journal page; check the journal's Instructions for Authors.",
+   "text": {
+    "sections": "Abstract (≈ 200 words, single paragraph: background, methods, results, conclusions), Keywords (3–10), Introduction, Results, Discussion, Materials and Methods, Conclusions, Patents, Supplementary Materials, Author Contributions, Funding, Institutional Review Board Statement, Informed Consent Statement, Data Availability Statement, Conflicts of Interest",
+    "length": "No restriction",
+    "references": "Numbered in square brackets [1], ACS-like MDPI style; Word/LaTeX template encouraged"
+   },
+   "figures": {
+    "dpi": "≥ 1000 px wide/high or ≥ 300 dpi (style guide recommends 600 dpi)"
+   }
+  },
+  "bmj": {
+   "publisher": "BMJ",
+   "status": "unverified",
+   "sources": [
+    "https://authors.bmj.com/"
+   ],
+   "note": "Links only — read the journal's instructions for authors."
+  },
+  "lww": {
+   "publisher": "Wolters Kluwer",
+   "status": "unverified",
+   "sources": [],
+   "note": "Links only."
+  },
+  "jama": {
+   "publisher": "JAMA Network",
+   "status": "unverified",
+   "sources": [],
+   "note": "Links only."
+  },
+  "lancet": {
+   "publisher": "The Lancet / Elsevier",
+   "status": "unverified",
+   "sources": [],
+   "note": "Links only. eBioMedicine requires a 'Research in context' panel (evidence before this study, added value, implications)."
+  }
+ },
+ "journals": [
+  {
+   "name": "Frontiers in Immunology",
+   "aliases": [
+    "Front Immunol"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "immunology",
+    "allergy",
+    "rheumatology"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/immunology/for-authors/article-types",
+   "article_types": {
+    "Original Research": "≤ 12,000 words; Abstract, Introduction, Materials and Methods, Results, Discussion",
+    "Brief Research Report": "≤ 4,000 words, ≤ 4 figures/tables",
+    "Mini Review": "≤ 3,000 words, ≤ 2 figures/tables"
+   },
+   "sources": [
+    "https://www.frontiersin.org/journals/immunology/for-authors/article-types"
+   ]
+  },
+  {
+   "name": "Frontiers in Genetics",
+   "aliases": [
+    "Front Genet"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "genomics"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/genetics/for-authors/article-types",
+   "article_types": {
+    "Original Research": "≤ 12,000 words; Abstract, Introduction, Materials and Methods, Results, Discussion",
+    "Brief Research Report": "≤ 4,000 words, ≤ 4 figures/tables",
+    "Mini Review": "≤ 3,000 words, ≤ 2 figures/tables"
+   },
+   "sources": [
+    "https://www.frontiersin.org/journals/genetics/for-authors/article-types"
+   ]
+  },
+  {
+   "name": "Frontiers in Oncology",
+   "aliases": [
+    "Front Oncol"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "oncology",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/oncology/for-authors/article-types",
+   "article_types": {
+    "Original Research": "≤ 12,000 words; Abstract, Introduction, Materials and Methods, Results, Discussion",
+    "Brief Research Report": "≤ 4,000 words, ≤ 4 figures/tables",
+    "Mini Review": "≤ 3,000 words, ≤ 2 figures/tables"
+   },
+   "sources": [
+    "https://www.frontiersin.org/journals/oncology/for-authors/article-types"
+   ]
+  },
+  {
+   "name": "Frontiers in Medicine",
+   "aliases": [
+    "Front Med"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/medicine/for-authors/article-types"
+  },
+  {
+   "name": "Frontiers in Cell and Developmental Biology",
+   "aliases": [
+    "Front Cell Dev Biol"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "cell biology",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/cell-and-developmental-biology/for-authors/article-types"
+  },
+  {
+   "name": "Frontiers in Pharmacology",
+   "aliases": [
+    "Front Pharmacol"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "pharmacology"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/pharmacology/for-authors/article-types"
+  },
+  {
+   "name": "Frontiers in Endocrinology",
+   "aliases": [
+    "Front Endocrinol"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "endocrinology"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/endocrinology/for-authors/article-types"
+  },
+  {
+   "name": "Frontiers in Molecular Biosciences",
+   "aliases": [
+    "Front Mol Biosci"
+   ],
+   "rules": "frontiers",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "molecular biology"
+   ],
+   "guidelines": "https://www.frontiersin.org/journals/molecular-biosciences/for-authors/article-types"
+  },
+  {
+   "name": "PLOS ONE",
+   "aliases": [
+    "PLoS One"
+   ],
+   "rules": "plos",
+   "oa": true,
+   "fields": [
+    "general",
+    "bioinformatics",
+    "clinical"
+   ],
+   "guidelines": "https://journals.plos.org/plosone/s/submission-guidelines"
+  },
+  {
+   "name": "PLOS Computational Biology",
+   "aliases": [
+    "PLoS Comput Biol"
+   ],
+   "rules": "plos",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "computational biology"
+   ],
+   "guidelines": "https://journals.plos.org/ploscompbiol/s/submission-guidelines",
+   "overrides": {
+    "text": {
+     "sections": "Title, Authors, Affiliations, Abstract, Author Summary, Introduction, Results, Discussion, Materials and Methods, Acknowledgments, References, Supporting information captions (Methods may precede Results if justified in the cover letter)",
+     "abstract": "≤ 300 words; conceptually Background / Methodology–Principal Findings / Conclusions–Significance but without headings; plus a 150–200-word non-technical first-person Author Summary",
+     "title": "Full title ≤ 200 characters, short title ≤ 70",
+     "length": "Research articles unlimited; Software articles < 3,500 words",
+     "statements": "Data AND code availability with repositories and persistent identifiers; ≥ 4 suggested reviewers; cover letter must say why it suits PLOS Comp Biol"
+    }
+   },
+   "sources": [
+    "https://journals.plos.org/ploscompbiol/s/submission-guidelines",
+    "https://journals.plos.org/ploscompbiol/s/figures"
+   ]
+  },
+  {
+   "name": "PLOS Biology",
+   "aliases": [
+    "PLoS Biol"
+   ],
+   "rules": "plos",
+   "oa": true,
+   "fields": [
+    "biology"
+   ],
+   "guidelines": "https://journals.plos.org/plosbiology/s/submission-guidelines",
+   "status": "unverified"
+  },
+  {
+   "name": "PLOS Medicine",
+   "aliases": [
+    "PLoS Med"
+   ],
+   "rules": "plos",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://journals.plos.org/plosmedicine/s/submission-guidelines",
+   "status": "unverified"
+  },
+  {
+   "name": "BMC Bioinformatics",
+   "aliases": [
+    "BMC Bioinform"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "bioinformatics"
+   ],
+   "guidelines": "https://bmcbioinformatics.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "BMC Genomics",
+   "aliases": [],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "genomics",
+    "bioinformatics"
+   ],
+   "guidelines": "https://bmcgenomics.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "BMC Medicine",
+   "aliases": [
+    "BMC Med"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://bmcmedicine.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "BMC Medical Genomics",
+   "aliases": [
+    "BMC Med Genomics"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "genomics",
+    "clinical"
+   ],
+   "guidelines": "https://bmcmedgenomics.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "BMC Cancer",
+   "aliases": [],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "oncology"
+   ],
+   "guidelines": "https://bmccancer.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Genome Medicine",
+   "aliases": [
+    "Genome Med"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "genomics",
+    "clinical",
+    "bioinformatics"
+   ],
+   "guidelines": "https://genomemedicine.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Genome Biology",
+   "aliases": [
+    "Genome Biol"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "genomics",
+    "bioinformatics"
+   ],
+   "guidelines": "https://genomebiology.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Journal of Translational Medicine",
+   "aliases": [
+    "J Transl Med",
+    "JTM"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "translational",
+    "bioinformatics"
+   ],
+   "guidelines": "https://translational-medicine.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Arthritis Research & Therapy",
+   "aliases": [
+    "Arthritis Res Ther"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://arthritis-research.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Journal of Neuroinflammation",
+   "aliases": [
+    "J Neuroinflammation"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "immunology",
+    "neurology"
+   ],
+   "guidelines": "https://jneuroinflammation.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Respiratory Research",
+   "aliases": [
+    "Respir Res"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "respiratory",
+    "allergy"
+   ],
+   "guidelines": "https://respiratory-research.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Clinical Epigenetics",
+   "aliases": [
+    "Clin Epigenetics"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "epigenetics",
+    "bioinformatics"
+   ],
+   "guidelines": "https://clinicalepigeneticsjournal.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Molecular Cancer",
+   "aliases": [
+    "Mol Cancer"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "oncology"
+   ],
+   "guidelines": "https://molecular-cancer.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Journal of Hematology & Oncology",
+   "aliases": [
+    "J Hematol Oncol"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "oncology"
+   ],
+   "guidelines": "https://jhoonline.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Journal of Experimental & Clinical Cancer Research",
+   "aliases": [
+    "J Exp Clin Cancer Res"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "oncology"
+   ],
+   "guidelines": "https://jeccr.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Allergy, Asthma & Clinical Immunology",
+   "aliases": [
+    "Allergy Asthma Clin Immunol"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://aacijournal.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "World Allergy Organization Journal",
+   "aliases": [
+    "World Allergy Organ J",
+    "WAO J"
+   ],
+   "rules": "bmc",
+   "oa": true,
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://waojournal.biomedcentral.com/submission-guidelines"
+  },
+  {
+   "name": "Scientific Reports",
+   "aliases": [
+    "Sci Rep"
+   ],
+   "rules": "nature",
+   "oa": true,
+   "fields": [
+    "general",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.nature.com/srep/author-instructions"
+  },
+  {
+   "name": "Communications Biology",
+   "aliases": [
+    "Commun Biol"
+   ],
+   "rules": "nature",
+   "oa": true,
+   "fields": [
+    "biology",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.nature.com/commsbio/submit/submission-guidelines"
+  },
+  {
+   "name": "Nature Communications",
+   "aliases": [
+    "Nat Commun"
+   ],
+   "rules": "nature",
+   "oa": true,
+   "fields": [
+    "general",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.nature.com/ncomms/submit/how-to-submit",
+   "overrides": {
+    "text": {
+     "length": "Articles: main text (Introduction, Results, Discussion) up to ~5,000 words, ≤ 10 display items, ≤ 70 references (per a Springer Nature community post — confirm)",
+     "abstract": "Unreferenced, about 150 words (confirm)",
+     "sections": "Introduction, Results, Discussion, Methods (Methods after Discussion), data and code availability statements"
+    }
+   },
+   "sources": [
+    "https://communities.springernature.com/posts/nature-communications-not-what-it-says-on-the-tin"
+   ]
+  },
+  {
+   "name": "Signal Transduction and Targeted Therapy",
+   "aliases": [
+    "Signal Transduct Target Ther",
+    "STTT"
+   ],
+   "rules": "nature",
+   "oa": true,
+   "fields": [
+    "oncology",
+    "translational"
+   ],
+   "guidelines": "https://www.nature.com/sigtrans/",
+   "status": "unverified"
+  },
+  {
+   "name": "npj Systems Biology and Applications",
+   "aliases": [
+    "NPJ Syst Biol Appl"
+   ],
+   "rules": "nature",
+   "oa": true,
+   "fields": [
+    "systems biology",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.nature.com/npjsba/",
+   "status": "unverified"
+  },
+  {
+   "name": "Nucleic Acids Research",
+   "aliases": [
+    "NAR",
+    "Nucleic Acids Res"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "genomics"
+   ],
+   "guidelines": "https://academic.oup.com/nar/pages/General_Instructions",
+   "article_types": {
+    "Standard / Methods / Database / Web Server articles, Critical Reviews": "See https://academic.oup.com/nar/pages/Criteria_Scope (the annual Database and Web Server issues have their own deadlines)"
+   }
+  },
+  {
+   "name": "NAR Genomics and Bioinformatics",
+   "aliases": [
+    "NARGAB",
+    "NAR Genom Bioinform"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "genomics"
+   ],
+   "guidelines": "https://academic.oup.com/nargab/pages/author-guidelines",
+   "note": "Standard papers follow NAR's guidelines; novel bioinformatics components must be open source."
+  },
+  {
+   "name": "Briefings in Bioinformatics",
+   "aliases": [
+    "BIB",
+    "Brief Bioinform"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "bioinformatics"
+   ],
+   "guidelines": "https://academic.oup.com/bib/pages/author-guidelines",
+   "note": "LLMs must not draft the paper; acceptable AI use disclosed in cover letter and Methods/Acknowledgements. Repositories must issue DOIs."
+  },
+  {
+   "name": "Bioinformatics",
+   "aliases": [
+    "Bioinformatics (Oxford)"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "bioinformatics"
+   ],
+   "guidelines": "https://academic.oup.com/bioinformatics/pages/author-guidelines",
+   "article_types": {
+    "Original Paper": "≤ 7 pages (~5,000 words excluding figures)",
+    "Application Note": "≤ 4 pages (~2,600 words, or 2,000 words + 1 figure); must state 'Availability and Implementation'",
+    "Review": "3–8 pages (~3,000–6,000 words), mostly commissioned"
+   },
+   "note": "Software available ≥ 2 years at stable URLs and archived (Zenodo, Figshare, Software Heritage, CRAN, Bioconductor) with the URL in the abstract; ML papers need a subsection on training and test data; Word or LaTeX accepted."
+  },
+  {
+   "name": "GigaScience",
+   "aliases": [
+    "Gigascience"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "data"
+   ],
+   "guidelines": "https://academic.oup.com/gigascience/pages/instructions_to_authors",
+   "status": "unverified"
+  },
+  {
+   "name": "Rheumatology (Oxford)",
+   "aliases": [
+    "Rheumatology"
+   ],
+   "rules": "oup",
+   "oa": "hybrid",
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://academic.oup.com/rheumatology/pages/General_Instructions",
+   "status": "unverified"
+  },
+  {
+   "name": "Nephrology Dialysis Transplantation",
+   "aliases": [
+    "NDT",
+    "Nephrol Dial Transplant"
+   ],
+   "rules": "oup",
+   "oa": "hybrid",
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://academic.oup.com/ndt/pages/General_Instructions",
+   "status": "unverified"
+  },
+  {
+   "name": "Clinical Kidney Journal",
+   "aliases": [
+    "CKJ",
+    "Clin Kidney J"
+   ],
+   "rules": "oup",
+   "oa": true,
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://academic.oup.com/ckj/pages/General_Instructions",
+   "status": "unverified"
+  },
+  {
+   "name": "iMeta",
+   "aliases": [],
+   "rules": "wiley",
+   "oa": true,
+   "fields": [
+    "bioinformatics",
+    "microbiome"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/2770596x/homepage/forauthors.html"
+  },
+  {
+   "name": "Clinical and Translational Medicine",
+   "aliases": [
+    "CTM",
+    "Clin Transl Med"
+   ],
+   "rules": "wiley",
+   "oa": true,
+   "fields": [
+    "translational",
+    "bioinformatics"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/20011326/homepage/forauthors.html"
+  },
+  {
+   "name": "MedComm",
+   "aliases": [],
+   "rules": "wiley",
+   "oa": true,
+   "fields": [
+    "clinical",
+    "translational"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/26882663/homepage/forauthors.html"
+  },
+  {
+   "name": "Advanced Science",
+   "aliases": [
+    "Adv Sci"
+   ],
+   "rules": "wiley",
+   "oa": true,
+   "fields": [
+    "general"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/21983844/homepage/forauthors.html"
+  },
+  {
+   "name": "Allergy",
+   "aliases": [],
+   "rules": "wiley",
+   "oa": "hybrid",
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/13989995/homepage/forauthors.html"
+  },
+  {
+   "name": "Clinical & Experimental Allergy",
+   "aliases": [
+    "Clin Exp Allergy"
+   ],
+   "rules": "wiley",
+   "oa": "hybrid",
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/13652222/homepage/forauthors.html"
+  },
+  {
+   "name": "Arthritis & Rheumatology",
+   "aliases": [
+    "Arthritis Rheumatol"
+   ],
+   "rules": "wiley",
+   "oa": "hybrid",
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/23265205/homepage/forauthors.html"
+  },
+  {
+   "name": "Pediatric Allergy and Immunology",
+   "aliases": [
+    "Pediatr Allergy Immunol",
+    "PAI"
+   ],
+   "rules": "wiley",
+   "oa": "hybrid",
+   "fields": [
+    "allergy",
+    "pediatrics"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/13993038/homepage/forauthors.html"
+  },
+  {
+   "name": "Clinical and Translational Allergy",
+   "aliases": [
+    "Clin Transl Allergy"
+   ],
+   "rules": "wiley",
+   "oa": true,
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/20457022/homepage/forauthors.html"
+  },
+  {
+   "name": "Immunology",
+   "aliases": [],
+   "rules": "wiley",
+   "oa": "hybrid",
+   "fields": [
+    "immunology"
+   ],
+   "guidelines": "https://onlinelibrary.wiley.com/page/journal/13652567/homepage/forauthors.html"
+  },
+  {
+   "name": "eBioMedicine",
+   "aliases": [
+    "EBioMedicine"
+   ],
+   "rules": "lancet",
+   "oa": true,
+   "fields": [
+    "translational",
+    "clinical",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.thelancet.com/ebiom/information-for-authors"
+  },
+  {
+   "name": "The Lancet Rheumatology",
+   "aliases": [
+    "Lancet Rheumatol"
+   ],
+   "rules": "lancet",
+   "oa": false,
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://www.thelancet.com/lanrhe/information-for-authors"
+  },
+  {
+   "name": "iScience",
+   "aliases": [],
+   "rules": "cell",
+   "oa": true,
+   "fields": [
+    "general",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.cell.com/iscience/information-for-authors"
+  },
+  {
+   "name": "Cell Reports Medicine",
+   "aliases": [
+    "Cell Rep Med"
+   ],
+   "rules": "cell",
+   "oa": true,
+   "fields": [
+    "translational",
+    "clinical"
+   ],
+   "guidelines": "https://www.cell.com/cell-reports-medicine/information-for-authors"
+  },
+  {
+   "name": "Cell Reports",
+   "aliases": [
+    "Cell Rep"
+   ],
+   "rules": "cell",
+   "oa": true,
+   "fields": [
+    "biology"
+   ],
+   "guidelines": "https://www.cell.com/cell-reports/information-for-authors"
+  },
+  {
+   "name": "Computational and Structural Biotechnology Journal",
+   "aliases": [
+    "CSBJ",
+    "Comput Struct Biotechnol J"
+   ],
+   "rules": "elsevier",
+   "oa": true,
+   "fields": [
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.sciencedirect.com/journal/computational-and-structural-biotechnology-journal/publish/guide-for-authors"
+  },
+  {
+   "name": "Journal of Autoimmunity",
+   "aliases": [
+    "J Autoimmun"
+   ],
+   "rules": "elsevier",
+   "oa": "hybrid",
+   "fields": [
+    "immunology",
+    "rheumatology"
+   ],
+   "guidelines": "https://www.sciencedirect.com/journal/journal-of-autoimmunity/publish/guide-for-authors"
+  },
+  {
+   "name": "Clinical Immunology",
+   "aliases": [
+    "Clin Immunol"
+   ],
+   "rules": "elsevier",
+   "oa": "hybrid",
+   "fields": [
+    "immunology"
+   ],
+   "guidelines": "https://www.sciencedirect.com/journal/clinical-immunology/publish/guide-for-authors"
+  },
+  {
+   "name": "Journal of Allergy and Clinical Immunology",
+   "aliases": [
+    "JACI",
+    "J Allergy Clin Immunol"
+   ],
+   "rules": "elsevier",
+   "oa": "hybrid",
+   "fields": [
+    "allergy",
+    "immunology"
+   ],
+   "guidelines": "https://www.jacionline.org/content/authorinfo"
+  },
+  {
+   "name": "The Journal of Allergy and Clinical Immunology: In Practice",
+   "aliases": [
+    "JACI In Practice",
+    "J Allergy Clin Immunol Pract"
+   ],
+   "rules": "elsevier",
+   "oa": "hybrid",
+   "fields": [
+    "allergy"
+   ],
+   "guidelines": "https://www.jaci-inpractice.org/content/authorinfo"
+  },
+  {
+   "name": "Kidney International",
+   "aliases": [
+    "Kidney Int"
+   ],
+   "rules": "elsevier",
+   "oa": "hybrid",
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://www.kidney-international.org/content/authorinfo"
+  },
+  {
+   "name": "Kidney International Reports",
+   "aliases": [
+    "KI Reports",
+    "Kidney Int Rep"
+   ],
+   "rules": "elsevier",
+   "oa": true,
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://www.kireports.org/content/authorinfo"
+  },
+  {
+   "name": "Heliyon",
+   "aliases": [],
+   "rules": "cell",
+   "oa": true,
+   "fields": [
+    "general"
+   ],
+   "guidelines": "https://www.cell.com/heliyon/guide-for-authors",
+   "status": "unverified"
+  },
+  {
+   "name": "International Journal of Molecular Sciences",
+   "aliases": [
+    "IJMS",
+    "Int J Mol Sci"
+   ],
+   "rules": "mdpi",
+   "oa": true,
+   "fields": [
+    "molecular biology",
+    "bioinformatics"
+   ],
+   "guidelines": "https://www.mdpi.com/journal/ijms/instructions"
+  },
+  {
+   "name": "Cells",
+   "aliases": [],
+   "rules": "mdpi",
+   "oa": true,
+   "fields": [
+    "cell biology"
+   ],
+   "guidelines": "https://www.mdpi.com/journal/cells/instructions"
+  },
+  {
+   "name": "Biomedicines",
+   "aliases": [],
+   "rules": "mdpi",
+   "oa": true,
+   "fields": [
+    "translational"
+   ],
+   "guidelines": "https://www.mdpi.com/journal/biomedicines/instructions"
+  },
+  {
+   "name": "Cancers",
+   "aliases": [],
+   "rules": "mdpi",
+   "oa": true,
+   "fields": [
+    "oncology"
+   ],
+   "guidelines": "https://www.mdpi.com/journal/cancers/instructions"
+  },
+  {
+   "name": "Journal of Clinical Medicine",
+   "aliases": [
+    "J Clin Med",
+    "JCM"
+   ],
+   "rules": "mdpi",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://www.mdpi.com/journal/jcm/instructions"
+  },
+  {
+   "name": "Annals of the Rheumatic Diseases",
+   "aliases": [
+    "ARD",
+    "Ann Rheum Dis"
+   ],
+   "rules": "bmj",
+   "oa": "hybrid",
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://ard.bmj.com/pages/authors/"
+  },
+  {
+   "name": "RMD Open",
+   "aliases": [],
+   "rules": "bmj",
+   "oa": true,
+   "fields": [
+    "rheumatology"
+   ],
+   "guidelines": "https://rmdopen.bmj.com/pages/authors/"
+  },
+  {
+   "name": "Lupus Science & Medicine",
+   "aliases": [
+    "Lupus Sci Med"
+   ],
+   "rules": "bmj",
+   "oa": true,
+   "fields": [
+    "rheumatology",
+    "lupus"
+   ],
+   "guidelines": "https://lupus.bmj.com/pages/authors/"
+  },
+  {
+   "name": "BMJ Open",
+   "aliases": [],
+   "rules": "bmj",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://bmjopen.bmj.com/pages/authors/"
+  },
+  {
+   "name": "BMJ Open Respiratory Research",
+   "aliases": [
+    "BMJ Open Respir Res"
+   ],
+   "rules": "bmj",
+   "oa": true,
+   "fields": [
+    "respiratory"
+   ],
+   "guidelines": "https://bmjopenrespres.bmj.com/pages/authors/"
+  },
+  {
+   "name": "Journal of the American Society of Nephrology",
+   "aliases": [
+    "JASN",
+    "J Am Soc Nephrol"
+   ],
+   "rules": "lww",
+   "oa": "hybrid",
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://journals.lww.com/jasn/pages/instructionsforauthors.aspx"
+  },
+  {
+   "name": "Clinical Journal of the American Society of Nephrology",
+   "aliases": [
+    "CJASN",
+    "Clin J Am Soc Nephrol"
+   ],
+   "rules": "lww",
+   "oa": "hybrid",
+   "fields": [
+    "nephrology"
+   ],
+   "guidelines": "https://journals.lww.com/cjasn/pages/instructionsforauthors.aspx"
+  },
+  {
+   "name": "JAMA Network Open",
+   "aliases": [
+    "JAMA Netw Open"
+   ],
+   "rules": "jama",
+   "oa": true,
+   "fields": [
+    "clinical"
+   ],
+   "guidelines": "https://jamanetwork.com/journals/jamanetworkopen/pages/instructions-for-authors"
+  }
+ ]
+}

@@ -1,3 +1,5 @@
+import 'reviews.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -621,6 +623,11 @@ class _Center extends StatelessWidget {
       'terminal': app.terminals.isNotEmpty ? '${app.terminals.length}' : '',
       'agents': '${s.slots.where((x) => x.online).length}',
       'plan': s.plan?.meta != null ? '${s.plan!.completion}%' : '-',
+      'reviews': s.reviews.any((r) => r.status == 'disputed')
+          ? '${s.reviews.where((r) => r.status == 'disputed').length}!'
+          : s.reviews.isNotEmpty
+          ? '${s.reviews.length}'
+          : '',
       'knowledge': '${s.knowledge.length}',
       'files': '${s.fileLocks.length + s.fileOwnership.length}',
       'stats': warnings > 0 ? '$warnings!' : '',
@@ -632,6 +639,7 @@ class _Center extends StatelessWidget {
       'terminal': 'Terminal',
       'agents': 'Agents',
       'plan': 'Plan',
+      'reviews': 'Reviews',
       'knowledge': 'Knowledge',
       'files': 'Locks',
       'stats': 'Usage',
@@ -643,6 +651,7 @@ class _Center extends StatelessWidget {
       'terminal' => TerminalPanel(app: app),
       'agents' => AgentsPanel(app: app),
       'plan' => PlanPanel(app: app),
+      'reviews' => ReviewsPanel(app: app),
       'knowledge' => KnowledgePanel(app: app),
       'files' => LocksPanel(app: app),
       'stats' => UsagePanel(app: app),

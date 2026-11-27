@@ -25,7 +25,56 @@ const _checker =
     '用 search_literature 为每个需要文献支持的论断找真实文献，读摘要确认它支持该句后再交给主笔；维护 references.md（每条带 DOI 或 PMID）。'
     '每一版草稿都用 check_references 核查整份参考文献：MISMATCH 要改正，NOT FOUND 要删除并告知主笔，RETRACTED 不得作为证据引用，UNCONFIRMED 先找到 DOI/PMID。把核查结果发给主笔和主编。';
 
+const _gate =
+    '每个阶段结束：先用 request_review 让其他两家的 agent 独立复核（分歧交给我裁决），再给我发一份阶段小结（做了什么、关键结果、待我决定的问题），'
+    '等我回复「继续」或给出修改意见后才进入下一阶段。我随时可能插话改方向，以我最新的话为准。';
+
 const researchTemplates = <TeamTemplate>[
+  TeamTemplate(
+    title: '全流程：选题→开题→分析→写作',
+    goalHint: '例：我想做狼疮肾炎肾小管损伤方向的生信研究，用公开数据，目标 OA 期刊（如 Frontiers in Immunology），半年内投稿。',
+    skills: ['research-proposal', 'bioinformatics-analysis', 'medical-paper'],
+    agents: [
+      TemplateAgent(
+        'claude',
+        '项目负责人·主笔',
+        'Project Lead & Lead Writer',
+        '负责整个项目按阶段推进并在每个阶段把关：① 与我确认方向、目标期刊（journal_guide）和时间要求；② 组织选题与开题；③ 与分析师确认分析计划；④ 按 medical-paper 的 house-style（导师风格）写作，'
+            '数字只引用 results/summary.md；⑤ 按目标期刊整理投稿材料（md2docx.py 出 Word，投稿信、声明、图表规格）。用 update_plan 维护阶段进度。$_gate',
+      ),
+      TemplateAgent(
+        'gemini',
+        '文献与选题',
+        'Literature & Proposal',
+        '按 research-proposal 技能做规范化文献检索：PICO/PECO → 检索式（MeSH+自由词，S1–S6 六组）→ search_literature 检索并记录 proposal/search_log.md → 筛选 screening.md → 证据图谱 evidence_map.md → 六类空白分析，'
+            '提出 3–5 个候选选题，按创新性、临床意义、可行性（锚定分值+证据+淘汰标准）打分，写 topic-shortlist.md；我选定后写开题报告 proposal.md。所有文献都要经过核查。写作阶段负责参考文献全量核查（check_references）。$_gate',
+      ),
+      TemplateAgent(
+        'codex',
+        '生信分析师',
+        'Bioinformatics Analyst',
+        '按 bioinformatics-analysis 技能做可复现分析：先写 analysis/PLAN.md（预设主要比较、协变量、阈值、多重校正）经复核和我确认；数据下载与 QC 报告；每个目标一个脚本，固定随机种子，输出 results/ 表格与 figures/（theme_pub.R / pubfig.py，按目标期刊尺寸与字体）；'
+            '关键结果用 request_review(kind=analysis) 交给其他 agent 独立复算，AUC≥0.95 必须先查泄漏与过拟合；最后写 results/summary.md（每个数字→脚本→文件）。也负责复核别人提交的统计与方法。$_gate',
+      ),
+    ],
+    plan: [
+      '项目负责人·主笔: 阶段0 与我确认方向、数据范围、目标期刊与时间',
+      '文献与选题: 阶段1 PICO 与检索策略、检索记录',
+      '文献与选题: 阶段1 筛选、证据图谱与空白分析',
+      '文献与选题: 阶段2 候选选题三维打分（交叉复核）→ 我选题',
+      '文献与选题: 阶段3 开题报告（交叉复核）→ 我确认',
+      '生信分析师: 阶段4 分析计划 PLAN.md（交叉复核）→ 我确认',
+      '生信分析师: 阶段4 数据下载与质控报告',
+      '生信分析师: 阶段4 主要分析（关键结果交叉复算）',
+      '生信分析师: 阶段4 敏感性分析与独立队列验证',
+      '生信分析师: 阶段4 图表（按期刊规格）与 results/summary.md → 我确认',
+      '项目负责人·主笔: 阶段5 方法与结果（导师风格）',
+      '项目负责人·主笔: 阶段5 引言、讨论、结论、摘要与题目',
+      '文献与选题: 阶段5 参考文献全量核查',
+      '项目负责人·主笔: 阶段5 组织全文交叉审读（结论是否超出数据）→ 我审阅',
+      '项目负责人·主笔: 阶段6 按目标期刊排版、投稿信与声明 → 我最终确认',
+    ],
+  ),
   TeamTemplate(
     title: '医学论文写作',
     goalHint: '例：基于 data/ 里的队列数据，撰写一篇投《XX 杂志》的原创论著（英文，STROBE），主要结局为……',

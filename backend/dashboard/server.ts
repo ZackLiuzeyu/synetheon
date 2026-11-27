@@ -12,6 +12,7 @@
 //   multiagents web [session-id]
 // ============================================================================
 
+import { aggregateReviews, isReviewEntry, type Review } from "../shared/reviews.ts";
 import { BrokerClient } from "../shared/broker-client.ts";
 import { DASHBOARD_REFRESH } from "../shared/constants.ts";
 import { resolveBrokerPort, brokerUrl } from "../shared/broker-url.ts";
@@ -93,6 +94,7 @@ interface DashboardState {
   fileOwnership: FileOwnership[];
   plan: PlanState | null;
   knowledge: Array<{ key: string; value: string; category: string; created_by_name: string | null; updated_at: number }>;
+  reviews: Review[];
   brokerAlive: boolean;
   /** Features the running broker lacks: it runs code from before an update */
   brokerMissing: string[];
@@ -138,6 +140,7 @@ async function fetchState(sessionId: string | null): Promise<DashboardState> {
     fileOwnership: [],
     plan: null,
     knowledge: [],
+    reviews: [],
     brokerAlive: false,
     brokerMissing: [],
     brokerUrl: BROKER_URL,
@@ -196,7 +199,8 @@ async function fetchState(sessionId: string | null): Promise<DashboardState> {
     state.fileLocks = fileLocks;
     state.fileOwnership = fileOwnership;
     state.plan = plan;
-    state.knowledge = knowledge;
+    state.knowledge = knowledge.filter((e) => !isReviewEntry(e));
+    state.reviews = aggregateReviews(knowledge);
     state.peerCount = peers.length;
     state.managedSlots = managedSlotIds(sessionId);
     state.managed = isManagedSession(sessionId);
