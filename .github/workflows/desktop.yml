@@ -11,6 +11,11 @@ on:
   workflow_dispatch:
 
 env:
+  # Backend tests make git commits in a throwaway HOME
+  GIT_AUTHOR_NAME: ci
+  GIT_AUTHOR_EMAIL: ci@example.invalid
+  GIT_COMMITTER_NAME: ci
+  GIT_COMMITTER_EMAIL: ci@example.invalid
   FLUTTER_VERSION: "3.47.1"
   BUN_VERSION: "1.4.3"
 

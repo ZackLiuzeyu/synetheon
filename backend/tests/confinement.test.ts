@@ -14,7 +14,9 @@ let outsideDir: string;
 
 beforeAll(() => {
   // Under the home folder (the Seatbelt profile guards writes there), not in a tool state dir
-  root = fs.mkdtempSync(path.join(os.homedir(), "Library", "ma-confine-test-"));
+  const base = path.join(os.homedir(), "Library");
+  fs.mkdirSync(base, { recursive: true }); // a fresh HOME (CI, Linux) has no ~/Library
+  root = fs.mkdtempSync(path.join(base, "ma-confine-test-"));
   project = path.join(root, "project");
   outsideDir = path.join(root, "elsewhere");
   fs.mkdirSync(path.join(project, "src"), { recursive: true });

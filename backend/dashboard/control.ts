@@ -8,6 +8,7 @@
 // records (messages, plan, knowledge, locks, guardrails) go to the broker.
 // ============================================================================
 
+import * as path from "node:path";
 import { aggregateReviews, decisionKey, REVIEW_CATEGORY } from "../shared/reviews.ts";
 import { listJournals } from "../shared/journals.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
@@ -495,7 +496,7 @@ const handlers: Record<string, Handler> = {
   async "team/create"(ctx, body) {
     const projectDir = str(body, "project_dir").trim();
     const sessionName = str(body, "session_name").trim();
-    if (!projectDir.startsWith("/")) throw new ApiError("project_dir must be an absolute path");
+    if (!path.isAbsolute(projectDir)) throw new ApiError("project_dir must be an absolute path");
     if (!sessionName) throw new ApiError("session_name is required");
     if (!Array.isArray(body.agents) || body.agents.length === 0) throw new ApiError("Add at least one agent");
     const workflow = (body.workflow ?? {}) as WorkflowOptions;
