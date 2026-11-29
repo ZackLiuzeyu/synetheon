@@ -9,6 +9,7 @@
 // launched them: each host supervises only its own.
 // ============================================================================
 
+import { fileURLToPath } from "node:url";
 import type { Subprocess } from "bun";
 
 import * as fs from "node:fs";
@@ -480,7 +481,7 @@ function onDriverExit(sessionId: string, slotId: number, state: DriverSlot, code
 
 // --- Dashboard auto-launch ---
 
-const CLI_PATH = new URL("../cli.ts", import.meta.url).pathname;
+const CLI_PATH = fileURLToPath(new URL("../cli.ts", import.meta.url));
 // Tests and headless hosts run the orchestrator without terminal windows or a browser
 const DASHBOARDS_DISABLED = process.env.MULTIAGENTS_NO_DASHBOARD === "1";
 
@@ -517,7 +518,7 @@ function launchDashboard(sessionId: string, projectDir: string): void {
   }
 }
 
-const WEB_DASHBOARD_PATH = new URL("../dashboard/server.ts", import.meta.url).pathname;
+const WEB_DASHBOARD_PATH = fileURLToPath(new URL("../dashboard/server.ts", import.meta.url));
 
 /**
  * Launch the web dashboard as a background Bun process.
@@ -598,8 +599,8 @@ export async function ensureBroker(brokerClient: BrokerClient): Promise<void> {
   }
 
   log(LOG_PREFIX, "Starting broker daemon...");
-  const brokerScript = new URL("../broker.ts", import.meta.url).pathname;
-  const proc = Bun.spawn(["bun", brokerScript], {
+  const brokerScript = fileURLToPath(new URL("../broker.ts", import.meta.url));
+  const proc = Bun.spawn([process.execPath, brokerScript], {
     stdio: ["ignore", "ignore", "inherit"],
   });
   proc.unref();

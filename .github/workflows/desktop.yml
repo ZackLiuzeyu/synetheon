@@ -61,7 +61,8 @@ jobs:
           done
           cat "$RUNNER_TEMP/app.log" | tail -40
           [ "$ok" = 1 ] || { echo "backend did not come up"; exit 1; }
-          curl -fsS http://127.0.0.1:7900/api/broker; echo
+          b=$(curl -fsS http://127.0.0.1:7900/api/broker); echo "$b"
+          echo "$b" | grep -q '"alive":true' || { echo "broker is not alive"; exit 1; }
           curl -fsS http://127.0.0.1:7900/ | head -c 300; echo
       - uses: actions/upload-artifact@v4
         with:
@@ -104,7 +105,14 @@ jobs:
             try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/api/broker -TimeoutSec 2 | Out-Null; $ok = $true; break } catch { Start-Sleep 1 }
           }
           if (-not $ok) { Write-Host "backend did not come up"; exit 1 }
-          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/api/broker).Content
+          $b = $null
+          for ($i = 0; $i -lt 20; $i++) {
+            $b = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/api/broker).Content
+            if ($b -match '"alive":true') { break }
+            Start-Sleep 1
+          }
+          Write-Host $b
+          if ($b -notmatch '"alive":true') { Write-Host "broker is not alive"; exit 1 }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:

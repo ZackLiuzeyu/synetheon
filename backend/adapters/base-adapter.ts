@@ -11,6 +11,7 @@
  *   - getCapabilities()    — MCP capability declaration
  */
 
+import { fileURLToPath } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -593,7 +594,7 @@ export abstract class BaseAdapter {
     this.agentType = agentType;
     this.brokerPort = resolveBrokerPort();
     this.brokerUrl = brokerUrl();
-    this.brokerScript = new URL("../broker.ts", import.meta.url).pathname;
+    this.brokerScript = fileURLToPath(new URL("../broker.ts", import.meta.url));
     this.broker = new BrokerClient(this.brokerUrl);
     this.pollInterval = POLL_INTERVALS[agentType] ?? POLL_INTERVALS.custom;
 
@@ -967,7 +968,7 @@ export abstract class BaseAdapter {
     }
 
     this.log("Starting broker daemon...");
-    const proc = Bun.spawn(["bun", this.brokerScript], {
+    const proc = Bun.spawn([process.execPath, this.brokerScript], {
       stdio: ["ignore", "ignore", "inherit"],
     });
     proc.unref();

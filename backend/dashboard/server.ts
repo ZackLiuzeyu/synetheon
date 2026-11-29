@@ -12,6 +12,7 @@
 //   multiagents web [session-id]
 // ============================================================================
 
+import { fileURLToPath } from "node:url";
 import { aggregateReviews, isReviewEntry, type Review } from "../shared/reviews.ts";
 import { BrokerClient } from "../shared/broker-client.ts";
 import { DASHBOARD_REFRESH } from "../shared/constants.ts";
@@ -334,7 +335,7 @@ function apiError(e: unknown): Response {
 
 // --- HTML serving ---
 
-const DASHBOARD_DIR = new URL(".", import.meta.url).pathname;
+const DASHBOARD_DIR = fileURLToPath(new URL(".", import.meta.url));
 const indexHtml = Bun.file(`${DASHBOARD_DIR}index.html`);
 // The UI's own assets (a fixed list: nothing else in the directory is served)
 const ASSETS: Record<string, string> = {

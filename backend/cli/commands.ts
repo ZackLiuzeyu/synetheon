@@ -3,6 +3,7 @@
 // multiagents — CLI Command Router
 // ============================================================================
 
+import { fileURLToPath } from "node:url";
 import { resolveBrokerPort, brokerUrl } from "../shared/broker-url.ts";
 import { BrokerClient } from "../shared/broker-client.ts";
 
@@ -202,7 +203,7 @@ export async function runCli(args: string[]): Promise<void> {
       }
       // Launch web dashboard server (auto-opens browser)
       const isDaemon = args.includes("--daemon") || args.includes("-d");
-      const serverPath = new URL("../dashboard/server.ts", import.meta.url).pathname;
+      const serverPath = fileURLToPath(new URL("../dashboard/server.ts", import.meta.url));
       const targetArgs = args.filter((a) => a !== "--restart" && a !== "-r" && a !== "restart" && a !== "web" && a !== "--daemon" && a !== "-d");
       const webPort = parseInt(process.env.MULTIAGENTS_WEB_PORT ?? "7900", 10);
       
