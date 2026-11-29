@@ -2008,6 +2008,9 @@ export abstract class BaseAdapter {
     // Try slot ID
     match = slots.find(s => String(s.id) === target);
     if (match) return match;
+    // Try peer ID (what review requests and messages show, e.g. "gm-ljwysb")
+    match = slots.find(s => s.peer_id === target);
+    if (match) return match;
     // Try fuzzy
     match = slots.find(s =>
       s.display_name?.toLowerCase().includes(target.toLowerCase()) ||

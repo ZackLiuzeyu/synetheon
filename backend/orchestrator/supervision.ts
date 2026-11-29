@@ -197,3 +197,17 @@ export function deadSlotVerdict(input: DeadSlotInput): "keep" | "delete" {
   const disconnectedAt = slot.last_disconnected ?? slot.last_connected;
   return input.now - disconnectedAt >= DEAD_SLOT_AFTER_MS ? "delete" : "keep";
 }
+
+/**
+ * Session auto-end guard: "approved" is the agent's own claim, so a session is not ended
+ * while an agent (not released) is mid-turn or a connected one has messages it has not
+ * received — e.g. a teammate just pointed out that its work is missing.
+ */
+export function agentsStillWorkingVerdict(
+  slots: { id: number; status: string; task_state?: string | null }[],
+  turnRunning: (slotId: number) => boolean,
+  unread: (slotId: number) => number,
+): boolean {
+  return slots.some((s) => s.task_state !== "released" &&
+    (turnRunning(s.id) || (s.status === "connected" && unread(s.id) > 0)));
+}

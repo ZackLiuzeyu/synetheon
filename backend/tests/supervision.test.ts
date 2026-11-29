@@ -14,6 +14,7 @@ import {
   RELEASE_MAX_WAIT_MS,
   deadSlotVerdict,
   type DeadSlotInput,
+  agentsStillWorkingVerdict,
 } from "../orchestrator/supervision.ts";
 import type { DriverSlot } from "../orchestrator/delivery.ts";
 
@@ -173,5 +174,33 @@ describe("deadSlotVerdict", () => {
     expect(verdict(gone({ last_connected: null, last_disconnected: null }))).toBe("keep");
     expect(verdict(gone({ status: "connected" }))).toBe("keep");
     expect(verdict(gone(), { driven: true })).toBe("keep");
+  });
+});
+
+describe("agentsStillWorkingVerdict (session auto-end guard)", () => {
+  const slots = [
+    { id: 1, status: "connected", task_state: "approved" },
+    { id: 2, status: "connected", task_state: "approved" },
+    { id: 3, status: "disconnected", task_state: "released" },
+  ];
+  const none = () => false;
+  const zero = () => 0;
+
+  test("everyone approved, idle, inbox empty: the session may end", () => {
+    expect(agentsStillWorkingVerdict(slots, none, zero)).toBe(false);
+  });
+
+  test("an approved agent still running a turn keeps the session open", () => {
+    expect(agentsStillWorkingVerdict(slots, (id) => id === 2, zero)).toBe(true);
+  });
+
+  test("an approved agent with an unread message (missing work pointed out) keeps it open", () => {
+    expect(agentsStillWorkingVerdict(slots, none, (id) => (id === 1 ? 1 : 0))).toBe(true);
+  });
+
+  test("released agents and offline inboxes do not hold the session", () => {
+    expect(agentsStillWorkingVerdict(slots, (id) => id === 3, zero)).toBe(false);
+    const offline = [{ id: 4, status: "disconnected", task_state: "approved" }];
+    expect(agentsStillWorkingVerdict(offline, none, () => 5)).toBe(false);
   });
 });

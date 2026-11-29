@@ -39,7 +39,7 @@ import { getTeamStatus, formatTeamStatusForDisplay } from "./progress.ts";
 import { checkGuardrails, enforceGuardrails } from "./guardrails.ts";
 import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
-import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, type UsageLimits } from "./supervision.ts";
+import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
 import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, describeTool, isTeamTool } from "./activity.ts";
 
@@ -2238,6 +2238,20 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
     }
   }, 15_000);
 
+  /** Any agent of the session mid-turn, or with messages it has not received yet. */
+  async function agentsStillWorking(sessionId: string, slots: Slot[], client: BrokerClient): Promise<boolean> {
+    const unread = new Map<number, number>();
+    for (const slot of slots) {
+      if (slot.status === "connected" && (slot as any).task_state !== "released") {
+        unread.set(slot.id, (await client.peekUndelivered(slot.id).catch(() => ({ count: 0 }))).count);
+      }
+    }
+    return agentsStillWorkingVerdict(slots as any, (id) => {
+      const state = activeDrivers.get(sessionId, id);
+      return !!state && state.driver.alive && (state.kind === "claude" ? state.driver.busy : state.driver.activeTurnId !== null);
+    }, (id) => unread.get(id) ?? 0);
+  }
+
   // --- Session auto-end: archive session when all agents are approved/released ---
   // Checks every 30s. Waits for a 30s grace period after the last approval
   // to allow agents to see the final state before killing processes.
@@ -2294,7 +2308,12 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
         const awaitingHuman = allDone && slots.some((s) => (s as any).task_state === "approved") &&
           await humanGateEnabled(sessionId, brokerClient);
 
-        if (allDone && anyApproved && !awaitingHuman) {
+        // "Approved" is the agent's own claim: one still running a turn or with unread
+        // messages (a teammate just pointed out missing work) is not done yet
+        const stillWorking = allDone && anyApproved && !awaitingHuman &&
+          await agentsStillWorking(sessionId, slots, brokerClient);
+
+        if (allDone && anyApproved && !awaitingHuman && !stillWorking) {
           const existingTimer = sessionCompletionTimers.get(sessionId);
           if (!existingTimer) {
             sessionCompletionTimers.set(sessionId, Date.now());

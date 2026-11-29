@@ -40,7 +40,7 @@ jobs:
         working-directory: backend
         run: |
           bun install --frozen-lockfile
-          HOME=$(mktemp -d) bun test
+          HOME=$(mktemp -d) DEBUG_API_AGENT=1 bun test
       - name: Flutter analyze and test
         working-directory: app
         run: |
