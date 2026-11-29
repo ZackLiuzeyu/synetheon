@@ -56,8 +56,10 @@ class SlotSettings {
       limitHit = snap['limit_hit'] is String ? snap['limit_hit'] as String : '',
       providerId = snap['provider_id'] is String ? snap['provider_id'] as String : '',
       providerName = snap['provider_name'] is String ? snap['provider_name'] as String : '',
+      cliId = snap['cli_id'] is String ? snap['cli_id'] as String : '',
+      cliName = snap['cli_name'] is String ? snap['cli_name'] as String : '',
       lastSummary = snap['last_summary'] is String ? snap['last_summary'] as String : null;
-  final String model, effort, approvalMode, limitHit, providerId, providerName;
+  final String model, effort, approvalMode, limitHit, providerId, providerName, cliId, cliName;
   final int tokenLimit;
   final String? lastSummary;
 }
@@ -368,6 +370,32 @@ class ApiProvider {
   String get keyHint => raw['api_key_hint'] as String? ?? '';
   String get defaultModel => raw['default_model'] as String? ?? '';
   List<String> get models => [for (final m in (raw['models'] as List? ?? const [])) '$m'];
+  /// The vendor's Anthropic-compatible endpoint: Claude Code agents can run on this provider
+  String get anthropicBaseUrl => raw['anthropic_base_url'] as String? ?? '';
+}
+
+/// An agent CLI the team can run (agent type "custom", backend shared/cli-profiles.ts).
+class CliProfile {
+  CliProfile(this.raw);
+  final Json raw;
+  String get id => raw['id'] as String? ?? '';
+  String get name => raw['name'] as String? ?? id;
+  String get vendor => raw['vendor'] as String? ?? '';
+  String get command => raw['command'] as String? ?? '';
+  List<String> get args => [for (final a in (raw['args'] as List? ?? const [])) '$a'];
+  List<String> get modelArgs => [for (final a in (raw['model_args'] as List? ?? const [])) '$a'];
+  List<String> get models => [for (final m in (raw['models'] as List? ?? const [])) '$m'];
+  List<String> get stateDirs => [for (final d in (raw['state_dirs'] as List? ?? const [])) '$d'];
+  Map<String, String> get env => {for (final e in ((raw['env'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
+  String get mcpKind => (raw['mcp'] as Map?)?['kind'] as String? ?? 'none';
+  String get mcpPath => (raw['mcp'] as Map?)?['path'] as String? ?? '';
+  String get output => raw['output'] as String? ?? 'text';
+  String get install => raw['install'] as String? ?? '';
+  String get docs => raw['docs'] as String? ?? '';
+  bool get builtin => raw['builtin'] == true;
+  bool get verified => raw['verified'] == true;
+  bool get installed => raw['installed'] == true;
+  String get path => raw['path'] as String? ?? '';
 }
 
 class FsEntry {

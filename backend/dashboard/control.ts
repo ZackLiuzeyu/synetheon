@@ -17,7 +17,8 @@ import { safeJsonParse } from "../shared/utils.ts";
 import { createSessionRecord, exportSessionData } from "../shared/session-ops.ts";
 import { callOrchestratorTool, restartBroker, missingBrokerFeatures, ensureSlotAlive, stopSlotProcess, type ToolResult } from "../orchestrator/runtime.ts";
 import { controlSession, broadcastToTeam } from "../orchestrator/session-control.ts";
-import { detectAgent } from "../orchestrator/launcher.ts";
+import { detectAgent, whichCommand } from "../orchestrator/launcher.ts";
+import { loadCliProfiles, getCliProfile, saveCliProfile, deleteCliProfile, buildCliArgv, type CliProfile } from "../shared/cli-profiles.ts";
 import { HUMAN_SENDER } from "../shared/constants.ts";
 import { workspaceOf, mergeWorkspace, removeWorkspace } from "../orchestrator/workspace.ts";
 import { listSkills } from "../shared/skills.ts";
@@ -37,7 +38,7 @@ const QA_HOLD_TEXT =
 const QA_RESUME_TEXT =
   "[RESUME] The person ended Q&A mode. Continue your task where you left off; messages your teammates sent meanwhile arrive now.";
 
-const AGENT_TYPES: AgentType[] = ["claude", "codex", "gemini", "api"];
+const AGENT_TYPES: AgentType[] = ["claude", "codex", "gemini", "api", "custom"];
 const KNOWLEDGE_CATEGORIES: KnowledgeCategory[] = ["decision", "convention", "discovery", "blocker", "context"];
 const PLAN_STATUSES = ["pending", "in_progress", "blocked", "done"] as const;
 
@@ -163,6 +164,24 @@ function parseAgentConfig(raw: unknown, index: number): AgentLaunchConfig {
     if (!p) throw new ApiError(`Agent ${index + 1}: pick an API provider (add one under API providers first)`);
     if (!settings.model && !p.default_model) throw new ApiError(`Agent ${index + 1}: pick a model for ${p.name}`);
   }
+  // Claude Code on another vendor's Anthropic-compatible API: optional
+  if (agentType === "claude") {
+    const id = str(a, "provider", { optional: true, allowEmpty: true }).trim();
+    if (id) {
+      const p = getProvider(id);
+      if (!p) throw new ApiError(`Agent ${index + 1}: model provider "${id}" is not configured`);
+      if (!p.anthropic_base_url) throw new ApiError(`Agent ${index + 1}: ${p.name} has no Anthropic-compatible URL, so Claude Code cannot run on it`);
+      if (!settings.model && !p.default_model) throw new ApiError(`Agent ${index + 1}: pick a model for ${p.name}`);
+      provider = id;
+    }
+  }
+  let cli: string | undefined;
+  if (agentType === "custom") {
+    cli = str(a, "cli", { optional: true }).trim();
+    const p = getCliProfile(cli);
+    if (!p) throw new ApiError(`Agent ${index + 1}: pick which CLI to run (Settings → Agent CLIs)`);
+    if (!whichCommand(p.command)) throw new ApiError(`Agent ${index + 1}: ${p.name} is not installed (${p.command} not found)${p.install ? `. Install: ${p.install}` : ""}`);
+  }
   return {
     agent_type: agentType,
     name,
@@ -174,6 +193,7 @@ function parseAgentConfig(raw: unknown, index: number): AgentLaunchConfig {
     ...(settings.effort ? { effort: settings.effort } : {}),
     ...(settings.approval_mode ? { approval_mode: settings.approval_mode } : {}),
     ...(provider ? { provider } : {}),
+    ...(cli ? { cli } : {}),
     ...(a.isolated === true ? { isolated: true } : {}),
   };
 }
@@ -207,6 +227,7 @@ function parseSettings(body: Body, agentType: AgentType, prefix = ""): { model?:
     const mode = str(body, "approval_mode") as ApprovalMode;
     if (!APPROVAL_MODES.includes(mode)) throw new ApiError(`${prefix}approval_mode must be one of ${APPROVAL_MODES.join(", ")}`);
     if (agentType === "gemini" && mode !== "bypass") throw new ApiError(`${prefix}Gemini agents run unattended (yolo); step approvals need Claude or Codex`);
+    if (agentType === "custom" && mode !== "bypass") throw new ApiError(`${prefix}Other agent CLIs run unattended; step approvals need Claude or Codex`);
     out.approval_mode = mode;
   }
   return out;
@@ -324,6 +345,7 @@ const handlers: Record<string, Handler> = {
         input_price: body.input_price as number | undefined,
         output_price: body.output_price as number | undefined,
         context_tokens: body.context_tokens as number | undefined,
+        anthropic_base_url: str(body, "anthropic_base_url", { optional: true, allowEmpty: true }),
       });
       availability = null; // "api" becomes available
       return { message: `Saved ${saved.name}`, provider: maskProvider(saved) };
@@ -355,6 +377,79 @@ const handlers: Record<string, Handler> = {
     } catch (e) {
       throw new ApiError(e instanceof Error ? e.message : String(e), 502);
     }
+  },
+
+  // ---- Agent CLIs (agent type "custom") ----
+
+  async "clis/list"() {
+    return loadCliProfiles().map(cliView);
+  },
+
+  async "clis/save"(_ctx, body) {
+    try {
+      const saved = saveCliProfile({
+        id: str(body, "id", { optional: true }).trim() || undefined,
+        name: str(body, "name"),
+        command: str(body, "command"),
+        vendor: str(body, "vendor", { optional: true, allowEmpty: true }),
+        args: body.args as string[],
+        model_args: body.model_args as string[],
+        mcp: body.mcp as CliProfile["mcp"],
+        output: body.output === "stream" ? "stream" : "text",
+        env: parseEnv(body.env),
+        models: body.models as string[],
+        state_dirs: body.state_dirs as string[],
+      });
+      availability = null;
+      return { message: `Saved ${saved.name}`, cli: cliView(saved) };
+    } catch (e) {
+      throw new ApiError(e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  /** Delete a CLI of the person's own, or put an edited preset back to its defaults. */
+  async "clis/delete"(_ctx, body) {
+    const id = str(body, "id");
+    if (!deleteCliProfile(id)) throw new ApiError("Nothing to remove: this is an unedited preset", 404);
+    availability = null;
+    return { message: getCliProfile(id) ? "Preset restored" : "CLI removed" };
+  },
+
+  /**
+   * Check a CLI: where it is and its version; with `run`, one short real turn in a scratch folder
+   * (no team tools) to see that the argument template works.
+   */
+  async "clis/test"(_ctx, body) {
+    const p = getCliProfile(str(body, "id"));
+    if (!p) throw new ApiError("No such CLI", 404);
+    const exe = whichCommand(p.command);
+    if (!exe) return { installed: false, message: `${p.command} not found on PATH${p.install ? ` — install: ${p.install}` : ""}` };
+    const version = await runCapture([exe, "--version"], process.cwd(), 15_000);
+    const out: Record<string, unknown> = { installed: true, path: exe, version: firstLine(version.out || version.err) };
+    if (body.run === true) {
+      const fs = await import("node:fs");
+      const os = await import("node:os");
+      const path = await import("node:path");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "troika-cli-test-"));
+      try {
+        const mcpFile = path.join(dir, "mcp.json");
+        fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: {} }));
+        const argv = buildCliArgv(p, { prompt: "Reply with exactly the word OK and nothing else. Do not use any tools.", model: str(body, "model", { optional: true }).trim() || undefined, mcpFile, cwd: dir });
+        argv[0] = exe;
+        const r = await runCapture(argv, dir, 180_000, p.env);
+        out.command = argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ");
+        out.exit_code = r.code;
+        out.output = tail(r.out, 3000);
+        out.stderr = tail(r.err, 2000);
+        out.ok = r.code === 0 && /\bOK\b/.test(r.out);
+        out.message = out.ok ? `${p.name} answered` : r.code === null ? `${p.name} did not finish within 3 minutes` : `${p.name} exited with code ${r.code}`;
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    } else {
+      out.message = `${p.name} ${out.version ?? ""}`.trim();
+    }
+    return out;
   },
 
   // ---- Sessions ----
@@ -970,3 +1065,36 @@ export function awaitingHuman(session: Session | null, slots: Slot[]): boolean {
   }
   return false;
 }
+
+
+// ---- Agent CLI helpers ----
+
+function cliView(p: CliProfile): CliProfile & { installed: boolean; path: string | null } {
+  const exe = whichCommand(p.command);
+  return { ...p, installed: !!exe, path: exe };
+}
+
+function parseEnv(v: unknown): Record<string, string> | undefined {
+  if (v && typeof v === "object" && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
+  if (typeof v !== "string" || !v.trim()) return undefined;
+  const out: Record<string, string> = {};
+  for (const line of v.split("\n")) {
+    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (m) out[m[1]!] = m[2]!.trim();
+    else if (line.trim()) throw new ApiError(`Environment lines look like NAME=value (got "${line.trim()}")`);
+  }
+  return out;
+}
+
+async function runCapture(argv: string[], cwd: string, timeoutMs: number, env?: Record<string, string>): Promise<{ code: number | null; out: string; err: string }> {
+  const { ENRICHED_PATH } = await import("../orchestrator/launcher.ts");
+  const proc = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, PATH: ENRICHED_PATH, ...(env ?? {}) } });
+  const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } }, timeoutMs);
+  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const code = await proc.exited;
+  clearTimeout(timer);
+  return { code: proc.signalCode ? null : code, out, err };
+}
+
+const firstLine = (t: string) => t.trim().split("\n")[0]?.slice(0, 200) || undefined;
+const tail = (t: string, n: number) => (t.length > n ? `…${t.slice(-n)}` : t);

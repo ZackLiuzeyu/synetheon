@@ -525,9 +525,13 @@ describe("detectAgent", () => {
     }
   });
 
-  test("returns available: false for custom type", async () => {
+  test("custom is available exactly when a configured agent CLI is installed", async () => {
+    const { loadCliProfiles } = await import("../shared/cli-profiles.ts");
+    const { whichCommand } = await import("../orchestrator/launcher.ts");
+    const installed = loadCliProfiles().filter((p) => whichCommand(p.command));
     const result = await detectAgent("custom");
-    expect(result.available).toBe(false);
+    expect(result.available).toBe(installed.length > 0);
+    if (installed.length) expect(result.version).toContain(installed[0]!.name);
   });
 
   test("returns version string when available", async () => {

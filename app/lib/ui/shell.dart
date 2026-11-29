@@ -448,7 +448,8 @@ List<GlassDropdownItem<VoidCallback>> sessionMenuItems(BuildContext context, App
     }),
     item('Export JSON', () => launchUrl(app.api!.url('/api/session/export', {'session_id': sid}), mode: LaunchMode.externalApplication), divider: true),
     item('Check references…', () => checkReferencesDialog(context, app)),
-    item('API providers…', () => providersDialog(context, app)),
+    item('Model providers…', () => providersDialog(context, app)),
+    item('Agent CLIs…', () => clisDialog(context, app)),
     item('Archive', () async {
       if (await confirmDialog(
         context,

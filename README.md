@@ -16,7 +16,8 @@ design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各�
 
 后端负责启动、监管 claude / codex / gemini 进程，这部分保持 TypeScript 不变；Flutter 只替换界面，通过原有的 HTTP API（`POST /api/<action>`）和 WebSocket（`/ws` 推送状态）通信，行为与网页版一致。
 
-- **macOS / Windows / Linux**：App 启动时自动拉起内置后端（`Contents/Resources/backend` + 内置 bun），退出 App 时一并停止。如果端口上已有控制台服务在跑，就直接连它。
+- **macOS / Windows / Linux**：App 启动时自动拉起内置后端（macOS 在 `Contents/Resources/backend` + 内置 bun；Windows/Linux 在可执行文件旁的 `backend/`、`bun/`），⌘Q 退出 App 时一并停止；broker 没有别人在用（没有活着的 agent 或终端会话连着它）时也一起停掉，不留后台进程。broker 中途没了，控制台会在 10 秒内自动重启它。如果端口上已有控制台服务在跑，就直接连它。
+- **构建**：macOS 用 `./release` 或 `scripts/build_macos.sh`；Windows/Linux 由 GitHub Actions（`.github/workflows/desktop.yml`）构建 `troika-windows-x64.zip` / `troika-linux-x64.tar.gz`，并启动打包后的 App 检查后端和 broker 都能起来（本地也可用 `scripts/build_windows.ps1`、`scripts/build_linux.sh`）。
 - **手机 / 平板**：在 Mac 端「设置 → 允许局域网访问」并设置访问令牌（≥12 位），手机端选「远程服务器」，填 `http://<Mac 的 IP>:7900` 和同一令牌。
 
 ## 使用
@@ -98,6 +99,16 @@ agent 完成开题、分析、图表、稿件或代码后调用 `request_review`
 App 里不需要登录任何东西：后端直接启动你电脑上的 `claude`、`codex`、`agy`，它们用的是你在终端里登录好的账号（Claude、agy 在钥匙串，Codex 在 `~/.codex/auth.json`）。终端里能用，App 里就能用；换账号也是在终端里换。
 
 Gemini 通过 Antigravity CLI（`agy`）以常驻会话运行（`agy --input-format stream-json`，见 `backend/orchestrator/agy-driver.ts`），和 Claude 一样：你和队友的消息直接作为它的下一轮写进去，不用重新拉起；它会把一轮做完再读下一条（agy 没有轮中插话）。「打断」和换模型会让 agy 在同一对话里（`--conversation`）重启，排在后面的消息不会丢。模型名要用 `agy models` 列出的（如 `gemini-4-neon-high`、最便宜的 `gemini-3.8-flash-low`），agy 拒绝的模型会在「活动」里显示原因。如果某版 agy 的常驻会话出问题，可设 `MULTIAGENTS_AGY_ONESHOT=1` 退回「每轮一个进程、有消息再唤醒」的旧方式。
+
+## 其他 CLI 与国产模型
+
+除了 Claude、Codex、Gemini，还有三种方式把别的 AI 拉进团队：
+
+- **其他 CLI**（agent 类型「其他 CLI」，`backend/shared/cli-profiles.ts`）：任何能非交互执行一段提示词的 agent CLI 都能加入团队。内置预设：Qwen Code（阿里）、Kimi Code CLI（月之暗面）、iFlow CLI、CodeBuddy Code（腾讯）、GitHub Copilot CLI、Cursor CLI、opencode、Gemini CLI。「设置 → CLI 工具」里能看到哪些已安装、复制安装命令、「试运行」一轮检查参数，也能改预设或添加任意 CLI（命令、参数模板 `{prompt}` `{model}` `{mcp_file}` `{cwd}`、MCP 注入方式、输出格式、状态目录、环境变量；存在 `~/.multiagents/clis.json`）。支持 MCP 的 CLI 会拿到团队工具（消息、计划、交叉审核）；每条消息跑一轮，结束后待命，来消息自动再启动。它们无人值守运行（用各自的自动批准参数），项目沙盒照样生效，只额外放行该 CLI 自己的状态目录（如 `~/.copilot`）。各家 CLI 的参数随版本变化：预设按 2026-11 的官方文档编写，Copilot CLI 已在本机实测，其余装好后请先「试运行」。
+- **Claude Code 跑国产模型**：在「模型接入」里给 DeepSeek、通义千问、Kimi、智谱 GLM、MiniMax 等填上 **Anthropic 兼容地址**（预设已带），新建 Claude agent 时「模型来源」选它，就用 Claude Code 自带的工具链跑这家的模型（`ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`，所有模型档位都映射到你选的模型）。
+- **OpenAI 兼容 API**（agent 类型「Other (OpenAI-compatible API)」）：DeepSeek、通义千问、Kimi、GLM、MiniMax、豆包（火山方舟）、百度千帆、腾讯混元、阶跃星辰、硅基流动、OpenRouter、本地 Ollama……在进程内运行，用 Troika 自己的文件/命令工具。
+
+交叉审核按「实际用的是谁家的模型」挑审稿人：跑在 DeepSeek 上的 Claude Code 和 DeepSeek API agent 算同一家，Qwen Code 和 Kimi 算两家。
 
 ## 注意
 

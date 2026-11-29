@@ -12,6 +12,9 @@ import '../core/models.dart';
 import '../core/templates.dart';
 import 'widgets.dart';
 
+import 'clis_dialog.dart';
+export 'clis_dialog.dart';
+
 // --- Generic dialogs ---
 
 /// A modal with a submit button whose async handler may throw: the error shows inline
@@ -343,13 +346,15 @@ class ApprovalModeChooser extends StatelessWidget {
             // ignore: deprecated_member_use
             groupValue: value,
             // ignore: deprecated_member_use
-            onChanged: type == 'gemini' && m.$1 != 'bypass' ? null : (v) => onChanged(v!),
+            onChanged: unattendedType(type) && m.$1 != 'bypass' ? null : (v) => onChanged(v!),
             title: Text(tr(m.$2), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Text(tr(m.$3), style: const TextStyle(fontSize: 12)),
           ),
-        if (type == 'gemini')
+        if (unattendedType(type))
           Text(
-            tr('Gemini agents run unattended (yolo); step approvals need Claude or Codex. Their steps still show in Activity.'),
+            tr(type == 'custom'
+                ? 'Other agent CLIs run unattended (their own auto-approve flag); step approvals need Claude or Codex. The project sandbox still applies.'
+                : 'Gemini agents run unattended (yolo); step approvals need Claude or Codex. Their steps still show in Activity.'),
             style: TextStyle(fontSize: 11.5, color: Theme.of(context).hintColor),
           ),
       ],
@@ -370,6 +375,9 @@ class ModelFields extends StatelessWidget {
     this.onProvider,
     this.lockProvider = false,
     this.onManageProviders,
+    this.cli,
+    this.onCli,
+    this.onManageClis,
   });
   final AppController app;
   final String type;
@@ -380,13 +388,80 @@ class ModelFields extends StatelessWidget {
   final ValueChanged<String>? onProvider;
   final bool lockProvider;
   final VoidCallback? onManageProviders;
+  /// Custom agents: the CLI profile
+  final String? cli;
+  final ValueChanged<String>? onCli;
+  final VoidCallback? onManageClis;
 
   @override
   Widget build(BuildContext context) {
-    final efforts = effortOptions[type] ?? const [];
-    final p = provider != null ? app.providerById(provider!) : null;
+    final efforts = type == 'claude' && (provider ?? '').isNotEmpty ? const <String>[] : (effortOptions[type] ?? const []);
+    // Only API agents and Claude (on another vendor's API) have a provider
+    final p = (type == 'api' || type == 'claude') && provider != null && provider!.isNotEmpty ? app.providerById(provider!) : null;
+    final c = cli != null ? app.cliById(cli!) : null;
+    final hint = Theme.of(context).hintColor;
     return Column(
       children: [
+        if (type == 'custom')
+          FieldRow(
+            'CLI',
+            Row(
+              children: [
+                Expanded(
+                  child: app.clis.isEmpty
+                      ? Text(tr('No agent CLI configured'), style: TextStyle(color: hint))
+                      : boxed(
+                          context,
+                          Pick<String>(
+                            value: cli,
+                            items: [
+                              for (final x in app.clis)
+                                (x.id, '${x.name}${x.vendor.isNotEmpty ? ' · ${x.vendor}' : ''}${x.installed ? '' : tr(' (not installed)')}'),
+                            ],
+                            onChanged: lockProvider ? null : (v) => onCli?.call(v ?? ''),
+                          ),
+                        ),
+                ),
+                if (!lockProvider && onManageClis != null) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(onPressed: onManageClis, child: Text(tr('Manage CLIs…'))),
+                ],
+              ],
+            ),
+            hint: c == null
+                ? null
+                : !c.installed
+                ? tr('Not installed. Install: {cmd}', {'cmd': c.install.isEmpty ? c.command : c.install})
+                : tr('Runs one turn per message (it ends its turn and is started again when a message arrives).'),
+          ),
+        if (type == 'claude' && onProvider != null)
+          FieldRow(
+            'Model source',
+            Row(
+              children: [
+                Expanded(
+                  child: boxed(
+                    context,
+                    Pick<String>(
+                      value: provider ?? '',
+                      items: [
+                        ('', tr('Anthropic (your Claude login)')),
+                        for (final x in app.claudeProviders) (x.id, x.name),
+                      ],
+                      onChanged: lockProvider ? null : (v) => onProvider?.call(v ?? ''),
+                    ),
+                  ),
+                ),
+                if (!lockProvider && onManageProviders != null) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(onPressed: onManageProviders, child: Text(tr('Manage providers…'))),
+                ],
+              ],
+            ),
+            hint: p == null
+                ? tr('Or run Claude Code on DeepSeek, Kimi, GLM, Qwen, MiniMax… (a model provider with an Anthropic-compatible URL).')
+                : tr('Claude Code with its own tools, on {name}\'s models.', {'name': p.name}),
+          ),
         if (type == 'api')
           FieldRow(
             'Provider',
@@ -415,13 +490,19 @@ class ModelFields extends StatelessWidget {
           'Model',
           SuggestField(
             controller: model,
-            suggestions: type == 'api' ? (p?.models ?? const []) : (modelSuggestions[type] ?? const []),
-            hint: type == 'api' ? (p?.defaultModel.isNotEmpty == true ? p!.defaultModel : 'model name') : 'default',
+            suggestions: type == 'api' || p != null
+                ? (p?.models ?? const [])
+                : type == 'custom'
+                ? (c?.models ?? const [])
+                : (modelSuggestions[type] ?? const []),
+            hint: type == 'api' || p != null ? (p?.defaultModel.isNotEmpty == true ? p!.defaultModel : 'model name') : 'default',
           ),
-          hint: type == 'api'
+          hint: type == 'custom'
+              ? tr('Passed to the CLI as its model option. Applies when the agent next starts.')
+              : type == 'api'
               ? tr('Applies to a running agent from its next step.')
               : tr('An alias (opus, sonnet…) or a full model name.') +
-                    (type == 'gemini' ? tr(' Applies when the agent next starts.') : tr(' Applies to a running agent within seconds.')),
+                    (unattendedType(type) ? tr(' Applies when the agent next starts.') : tr(' Applies to a running agent within seconds.')),
         ),
         FieldRow(
           'Effort',
@@ -448,6 +529,7 @@ class ModelFields extends StatelessWidget {
 
 Future<void> settingsDialog(BuildContext context, AppController app, String sid, Slot slot) async {
   await app.loadProviders();
+  if (slot.agentType == 'custom') await app.loadClis();
   final set = slot.settings;
   final model = TextEditingController(text: set.model);
   final limit = TextEditingController(text: set.tokenLimit > 0 ? '${set.tokenLimit}' : '');
@@ -470,6 +552,9 @@ Future<void> settingsDialog(BuildContext context, AppController app, String sid,
           effort: effort,
           onEffort: (v) => update(() => effort = v),
           provider: set.providerId,
+          // Shown, not changed: the model source and the CLI are fixed when the agent is created
+          onProvider: slot.agentType == 'claude' ? (_) {} : null,
+          cli: set.cliId,
           lockProvider: true,
         ),
         FieldRow(
@@ -669,6 +754,7 @@ List<(String, String)> typeItems(Map<String, bool> avail) => [
 Future<void> addAgentDialog(BuildContext context, AppController app, String sid, {String? presetType}) async {
   final avail = await app.availability();
   await app.loadProviders();
+  await app.loadClis();
   if (!context.mounted) return;
   var type = presetType ?? agentTypes.firstWhere((t) => avail[t] != false, orElse: () => 'claude');
   final name = TextEditingController(), role = TextEditingController(), desc = TextEditingController();
@@ -677,6 +763,8 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
   var mode = 'bypass';
   var isolated = false;
   var provider = app.providers.isNotEmpty ? app.providers.first.id : '';
+  var claudeProvider = '';
+  var cli = app.defaultCli;
   await formDialog(
     context,
     title: 'Add agent',
@@ -695,7 +783,7 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
               onChanged: (v) => update(() {
                 type = v ?? type;
                 effort = '';
-                if (type == 'gemini') mode = 'bypass';
+                if (unattendedType(type)) mode = 'bypass';
               }),
             ),
           ),
@@ -732,12 +820,20 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
           model: model,
           effort: effort,
           onEffort: (v) => update(() => effort = v),
-          provider: provider,
-          onProvider: (v) => update(() => provider = v),
+          provider: type == 'claude' ? claudeProvider : provider,
+          onProvider: (v) => update(() => type == 'claude' ? claudeProvider = v : provider = v),
           onManageProviders: () async {
             await providersDialog(ctx, app);
             update(() {
               if (provider.isEmpty && app.providers.isNotEmpty) provider = app.providers.first.id;
+            });
+          },
+          cli: cli,
+          onCli: (v) => update(() => cli = v),
+          onManageClis: () async {
+            await clisDialog(ctx, app);
+            update(() {
+              if (app.cliById(cli) == null) cli = app.defaultCli;
             });
           },
         ),
@@ -753,7 +849,11 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
         throw Exception(tr('Name, role and task are required'));
       }
       if (type == 'api' && provider.isEmpty) throw Exception(tr('Add an API provider first (Manage providers…)'));
-      if (type != 'api' && avail[type] == false) {
+      if (type == 'custom') {
+        final c = app.cliById(cli);
+        if (c == null) throw Exception(tr('Pick which CLI to run (Manage CLIs…)'));
+        if (!c.installed) throw Exception(tr('{name} is not installed. Install: {cmd}', {'name': c.name, 'cmd': c.install.isEmpty ? c.command : c.install}));
+      } else if (type != 'api' && avail[type] == false) {
         throw Exception(tr('{type} CLI is not installed on this machine', {'type': type}));
       }
       final r = await app.post('agents/add', {
@@ -768,6 +868,8 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
         'approval_mode': mode,
         if (effort.isNotEmpty) 'effort': effort,
         if (type == 'api') 'provider': provider,
+        if (type == 'claude' && claudeProvider.isNotEmpty) 'provider': claudeProvider,
+        if (type == 'custom') 'cli': cli,
         if (isolated) 'isolated': true,
       });
       app.toast(tr((r as Map?)?['message'] as String? ?? 'Agent launched'), ToastKind.ok);
@@ -852,19 +954,24 @@ class _TeamAgent {
     this.mode = 'bypass',
     String task = '',
     this.provider = '',
+    this.cli = '',
   }) : name = TextEditingController(text: name),
        role = TextEditingController(text: role),
        model = TextEditingController(text: model),
        task = TextEditingController(text: task);
   String type;
   String mode;
+  /// api: the API provider; claude: an Anthropic-compatible provider ('' = Anthropic itself)
   String provider;
+  /// custom: the CLI profile
+  String cli;
   bool isolated = false;
   final TextEditingController name, role, model, task;
 
   Json toDraft() => {
     'agent_type': type,
     'provider': provider,
+    'cli': cli,
     'name': name.text,
     'role': role.text,
     'model': model.text,
@@ -880,6 +987,7 @@ class _TeamAgent {
     mode: d['approval_mode'] as String? ?? 'bypass',
     task: d['initial_task'] as String? ?? '',
     provider: d['provider'] as String? ?? '',
+    cli: d['cli'] as String? ?? '',
   );
 }
 
@@ -895,6 +1003,7 @@ const _teamPresets = {
 Future<void> newTeamDialog(BuildContext context, AppController app) async {
   final avail = await app.availability();
   await app.loadProviders();
+  await app.loadClis();
   if (!context.mounted) return;
   final fallback = agentTypes.firstWhere((t) => avail[t] != false, orElse: () => 'claude');
   String pick(String t) => avail[t] == false ? fallback : t;
@@ -999,6 +1108,9 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                         if (a.type == 'api' && a.provider.isEmpty && app.providers.isNotEmpty) {
                           a.provider = app.providers.first.id;
                         }
+                        // A Claude agent starts on Anthropic; an API agent's provider is not one Claude can use
+                        if (a.type == 'claude' && app.providerById(a.provider)?.anthropicBaseUrl.isEmpty != false) a.provider = '';
+                        if (a.type == 'custom' && app.cliById(a.cli) == null) a.cli = app.defaultCli;
                         changed();
                       }),
                     ),
@@ -1016,6 +1128,44 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                         items: [for (final p in app.providers) (p.id, p.name)],
                         onChanged: (v) => update(() {
                           a.provider = v ?? '';
+                          changed();
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
+                if (a.type == 'claude' && app.claudeProviders.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 140,
+                    child: Tooltip(
+                      message: tr('Model source'),
+                      child: boxed(
+                        ctx,
+                        Pick<String>(
+                          value: a.provider,
+                          items: [('', 'Anthropic'), for (final p in app.claudeProviders) (p.id, p.name)],
+                          onChanged: (v) => update(() {
+                            a.provider = v ?? '';
+                            changed();
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (a.type == 'custom') ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 160,
+                    child: boxed(
+                      ctx,
+                      Pick<String>(
+                        value: app.cliById(a.cli) == null ? null : a.cli,
+                        hint: 'CLI',
+                        items: [for (final c in app.clis) (c.id, c.name + (c.installed ? '' : tr(' (not installed)')))],
+                        onChanged: (v) => update(() {
+                          a.cli = v ?? '';
                           changed();
                         }),
                       ),
@@ -1046,8 +1196,12 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                 Expanded(
                   child: SuggestField(
                     controller: a.model,
-                    suggestions: a.type == 'api' ? (app.providerById(a.provider)?.models ?? const []) : allModels,
-                    hint: a.type == 'api'
+                    suggestions: a.type == 'api' || (a.type == 'claude' && a.provider.isNotEmpty)
+                        ? (app.providerById(a.provider)?.models ?? const [])
+                        : a.type == 'custom'
+                        ? (app.cliById(a.cli)?.models ?? const [])
+                        : allModels,
+                    hint: a.type == 'api' || (a.type == 'claude' && a.provider.isNotEmpty)
                         ? (app.providerById(a.provider)?.defaultModel.isNotEmpty == true
                               ? app.providerById(a.provider)!.defaultModel
                               : 'model name')
@@ -1062,9 +1216,9 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                     child: boxed(
                       ctx,
                       Pick<String>(
-                        value: a.type == 'gemini' ? 'bypass' : a.mode,
+                        value: unattendedType(a.type) ? 'bypass' : a.mode,
                         items: [for (final m in approvalModes) (m.$1, tr(m.$2))],
-                        onChanged: a.type == 'gemini'
+                        onChanged: unattendedType(a.type)
                             ? null
                             : (v) => update(() {
                                 a.mode = v ?? 'bypass';
@@ -1272,12 +1426,22 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
             'name': a.name.text.trim(),
             'role': a.role.text.trim(),
             'initial_task': a.task.text.trim(),
-            'approval_mode': a.type == 'gemini' ? 'bypass' : a.mode,
+            'approval_mode': unattendedType(a.type) ? 'bypass' : a.mode,
             if (a.isolated) 'isolated': true,
             if (a.model.text.trim().isNotEmpty) 'model': a.model.text.trim(),
             if (a.type == 'api') 'provider': a.provider,
+            if (a.type == 'claude' && a.provider.isNotEmpty) 'provider': a.provider,
+            if (a.type == 'custom') 'cli': a.cli,
           },
       ];
+      for (final a in agents) {
+        if (a.type != 'custom') continue;
+        final c = app.cliById(a.cli);
+        if (c == null) throw Exception(tr('{name}: pick which CLI to run (Manage CLIs…)', {'name': a.name.text.trim()}));
+        if (!c.installed) {
+          throw Exception(tr('{name}: {cli} is not installed. Install: {cmd}', {'name': a.name.text.trim(), 'cli': c.name, 'cmd': c.install.isEmpty ? c.command : c.install}));
+        }
+      }
       if (list.any((a) => a['agent_type'] == 'api' && (a['provider'] as String).isEmpty)) {
         throw Exception(tr('Add an API provider first (Manage providers…)'));
       }
@@ -1323,15 +1487,22 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
   );
 }
 
+/// (name, OpenAI-compatible base URL, Anthropic-compatible URL for Claude Code, default model).
+/// Vendors change these: the dialog says to check them against the vendor's docs.
 const _providerPresets = [
-  ('OpenAI', 'https://api.openai.com/v1'),
-  ('DeepSeek', 'https://api.deepseek.com'),
-  ('Qwen (DashScope)', 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
-  ('Kimi (Moonshot)', 'https://api.moonshot.cn/v1'),
-  ('GLM (Zhipu)', 'https://open.bigmodel.cn/api/paas/v4'),
-  ('OpenRouter', 'https://openrouter.ai/api/v1'),
-  ('SiliconFlow', 'https://api.siliconflow.cn/v1'),
-  ('Ollama (local)', 'http://localhost:11434/v1'),
+  ('DeepSeek', 'https://api.deepseek.com', 'https://api.deepseek.com/anthropic', 'deepseek-chat'),
+  ('Qwen (DashScope)', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'https://dashscope.aliyuncs.com/apps/anthropic', 'qwen3-coder-plus'),
+  ('Kimi (Moonshot)', 'https://api.moonshot.cn/v1', 'https://api.moonshot.cn/anthropic', 'kimi-k2-turbo-preview'),
+  ('GLM (Zhipu)', 'https://open.bigmodel.cn/api/paas/v4', 'https://open.bigmodel.cn/api/anthropic', 'glm-4.6'),
+  ('MiniMax', 'https://api.minimaxi.com/v1', 'https://api.minimaxi.com/anthropic', 'MiniMax-M2'),
+  ('Doubao (Volcengine Ark)', 'https://ark.cn-beijing.volces.com/api/v3', '', ''),
+  ('Baidu Qianfan', 'https://qianfan.baidubce.com/v2', '', ''),
+  ('Tencent Hunyuan', 'https://api.hunyuan.cloud.tencent.com/v1', '', ''),
+  ('StepFun', 'https://api.stepfun.com/v1', '', ''),
+  ('SiliconFlow', 'https://api.siliconflow.cn/v1', '', ''),
+  ('OpenAI', 'https://api.openai.com/v1', '', ''),
+  ('OpenRouter', 'https://openrouter.ai/api/v1', '', ''),
+  ('Ollama (local)', 'http://localhost:11434/v1', '', ''),
 ];
 
 Future<void> providersDialog(BuildContext context, AppController app) async {
@@ -1342,10 +1513,10 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
   var models = <String>[];
   final name = TextEditingController(), base = TextEditingController(), key = TextEditingController();
   final model = TextEditingController(), inPrice = TextEditingController(), outPrice = TextEditingController();
-  final ctxTokens = TextEditingController(), extra = TextEditingController();
+  final ctxTokens = TextEditingController(), extra = TextEditingController(), anthropic = TextEditingController();
   var fetching = false;
 
-  void fill(ApiProvider? p, {String? presetName, String? presetUrl}) {
+  void fill(ApiProvider? p, {String? presetName, String? presetUrl, String? presetAnthropic, String? presetModel}) {
     final raw = p?.raw ?? const {};
     id = p?.id ?? '';
     keyHint = p?.keyHint ?? '';
@@ -1353,7 +1524,15 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
     name.text = presetName ?? p?.name ?? '';
     base.text = presetUrl ?? p?.baseUrl ?? '';
     key.clear();
-    model.text = p?.defaultModel ?? '';
+    model.text = presetModel ?? p?.defaultModel ?? '';
+    anthropic.text = presetAnthropic ?? p?.anthropicBaseUrl ?? '';
+    // A provider saved before Claude Code could use it: offer the preset's Anthropic URL for the same vendor
+    if (p != null && anthropic.text.isEmpty) {
+      String norm(String u) => u.trim().replaceAll(RegExp(r'/+$'), '');
+      for (final (_, u, a, _) in _providerPresets) {
+        if (a.isNotEmpty && norm(u) == norm(p.baseUrl)) anthropic.text = a;
+      }
+    }
     inPrice.text = raw['input_price']?.toString() ?? '';
     outPrice.text = raw['output_price']?.toString() ?? '';
     ctxTokens.text = raw['context_tokens']?.toString() ?? '';
@@ -1362,7 +1541,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
 
   await formDialog(
     context,
-    title: 'API providers',
+    title: 'Model providers',
     submitLabel: 'Save provider',
     cancelLabel: 'Close',
     wide: true,
@@ -1404,6 +1583,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
                 '${tr('Key')}: ${p.keyHint.isEmpty ? tr('none') : p.keyHint}',
                 if (p.defaultModel.isNotEmpty) '${tr('default model')}: ${p.defaultModel}',
                 if (p.models.isNotEmpty) tr('{n} models', {'n': p.models.length}),
+                if (p.anthropicBaseUrl.isNotEmpty) tr('Claude Code ready'),
               ].join(' · '),
             ),
             trailing: Wrap(
@@ -1435,10 +1615,10 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
           ctx,
           'Add or edit',
           trailing: [
-            for (final (n, u) in _providerPresets)
+            for (final (n, u, a, m) in _providerPresets)
               OutlinedButton(
-                onPressed: () => update(() => fill(null, presetName: n, presetUrl: u)),
-                child: Text(n),
+                onPressed: () => update(() => fill(null, presetName: n, presetUrl: u, presetAnthropic: a, presetModel: m)),
+                child: Text(tr(n)),
               ),
           ],
         ),
@@ -1447,6 +1627,13 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
           'Base URL',
           TextField(controller: base, decoration: dec('https://api.example.com/v1')),
           hint: tr('The address before /chat/completions.'),
+        ),
+        FieldRow(
+          'Anthropic-compatible URL',
+          TextField(controller: anthropic, decoration: dec('https://api.example.com/anthropic')),
+          hint: tr(
+            'Optional. With it, Claude Code agents can run on this provider\'s models (Claude agent → Model source). Presets follow the vendors\' docs as of 2026-11; check them there.',
+          ),
         ),
         FieldRow(
           'API key',
@@ -1525,6 +1712,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
         'input_price': n(inPrice),
         'output_price': n(outPrice),
         'context_tokens': n(ctxTokens),
+        'anthropic_base_url': anthropic.text.trim(),
       });
       app.invalidateAvailability();
       await app.loadProviders();

@@ -72,6 +72,7 @@ class Avatar extends StatelessWidget {
       'codex' => '◎',
       'gemini' => '✦',
       'api' => '⚙',
+      'custom' => '▸',
       _ => null,
     };
     return SizedBox(

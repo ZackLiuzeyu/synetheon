@@ -10,7 +10,8 @@
 export type PeerId = string;
 
 /** Supported agent CLI types */
-/** "api": an OpenAI-compatible API provider (DeepSeek, Qwen, …) driven in-process, see orchestrator/api-driver.ts */
+/** "api": an OpenAI-compatible API provider (DeepSeek, Qwen, …) driven in-process, see orchestrator/api-driver.ts;
+ *  "custom": any other agent CLI from a profile (Qwen Code, Kimi, iFlow, Copilot…), see shared/cli-profiles.ts */
 export type AgentType = "claude" | "codex" | "gemini" | "api" | "custom";
 
 /** Message types for routing and formatting */
@@ -459,8 +460,11 @@ export interface AgentLaunchConfig {
   effort?: string;
   /** Who approves the agent's tool calls; default "bypass" (fully autonomous). */
   approval_mode?: ApprovalMode;
-  /** For agent_type "api": the configured provider's id (shared/providers.ts) */
+  /** For agent_type "api": the configured provider's id (shared/providers.ts); for "claude": an
+   *  Anthropic-compatible provider to run Claude Code on (DeepSeek, Kimi, GLM, Qwen, MiniMax…) */
   provider?: string;
+  /** For agent_type "custom": the CLI profile's id (shared/cli-profiles.ts) */
+  cli?: string;
   /** Work in an own git worktree instead of the project folder (orchestrator/workspace.ts) */
   isolated?: boolean;
 }

@@ -571,6 +571,32 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
+  /// Providers Claude Code can run on (they have an Anthropic-compatible URL)
+  List<ApiProvider> get claudeProviders => [for (final p in providers) if (p.anthropicBaseUrl.isNotEmpty) p];
+
+  // --- Agent CLIs (agent type "custom") ---
+  List<CliProfile> clis = [];
+  Future<List<CliProfile>> loadClis() async {
+    try {
+      final r = await api!.post('clis/list');
+      clis = [for (final p in (r as List)) CliProfile((p as Map).cast())];
+    } catch (_) {
+      clis = [];
+    }
+    notifyListeners();
+    return clis;
+  }
+
+  CliProfile? cliById(String id) {
+    for (final p in clis) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// The first installed CLI, for a new custom agent
+  String get defaultCli => clis.firstWhere((c) => c.installed, orElse: () => clis.isNotEmpty ? clis.first : CliProfile(const {})).id;
+
   // --- Actions ---
 
   /// Run an action and report the server's answer, never a guessed success.

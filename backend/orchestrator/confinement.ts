@@ -153,7 +153,7 @@ const TOOL_STATE_DIRS = [
 const TOOL_STATE_FILES = /^\.claude\.json(\..*)?$/;
 
 /** Seatbelt profile: everything allowed except writes to the home folder and external volumes outside the project and tool state. */
-export function seatbeltProfile(projectDir: string): string {
+export function seatbeltProfile(projectDir: string, extraStateDirs: string[] = []): string {
   const home = realPathLoose(os.homedir());
   const project = realPathLoose(projectDir);
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -163,7 +163,7 @@ export function seatbeltProfile(projectDir: string): string {
     `(deny file-write* (subpath ${sbString(home)}) (subpath "/Volumes"))`,
     "(allow file-write*",
     `  (subpath ${sbString(project)})`,
-    ...TOOL_STATE_DIRS.map((d) => `  (subpath ${sbString(path.join(home, d))})`),
+    ...[...TOOL_STATE_DIRS, ...extraStateDirs.filter(safeStateDir)].map((d) => `  (subpath ${sbString(path.join(home, d))})`),
     `  (regex #"^${esc(home)}/${TOOL_STATE_FILES.source.slice(1, -1)}$"))`,
   ].join("\n");
 }
@@ -171,7 +171,21 @@ export function seatbeltProfile(projectDir: string): string {
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 /** Prefix a command with the Seatbelt sandbox (macOS); elsewhere the command is returned as is. */
-export function confineCommand(cmd: string[], projectDir: string): string[] {
+export function confineCommand(cmd: string[], projectDir: string, extraStateDirs: string[] = []): string[] {
   if (process.platform !== "darwin" || !fs.existsSync(SANDBOX_EXEC)) return cmd;
-  return [SANDBOX_EXEC, "-p", seatbeltProfile(projectDir), ...cmd];
+  return [SANDBOX_EXEC, "-p", seatbeltProfile(projectDir, extraStateDirs), ...cmd];
+}
+
+/**
+ * A home-relative folder an agent CLI may write its own state to (CLI profiles' state_dirs).
+ * Never the home folder itself, nothing that runs at login or holds credentials of other tools.
+ */
+export function safeStateDir(d: string): boolean {
+  const n = path.normalize(d).replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!n || n === "." || path.isAbsolute(n) || n.split("/").includes("..")) return false;
+  const top = n.split("/")[0]!;
+  if ([".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config", ".local", "Library", "Desktop", "Documents", "Downloads"].includes(top) && n === top) return false;
+  if (/^(\.ssh|\.gnupg|\.aws|\.kube|Library\/(LaunchAgents|Keychains)|\.config\/(autostart|systemd|fish|git|gh))(\/|$)/.test(n)) return false;
+  if (/^\.(zsh|bash|profile|zprofile|zlogin|zshenv|bash_profile|bashrc|inputrc|gitconfig)/.test(top)) return false;
+  return true;
 }

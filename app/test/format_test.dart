@@ -80,6 +80,9 @@ void main() {
     }
     // Antigravity has no reasoning-effort switch; the settings dialog must not offer one
     expect(effortOptions['gemini'], isEmpty);
+    expect(effortOptions['custom'], isEmpty);
+    expect(unattendedType('custom'), isTrue);
+    expect(unattendedType('claude'), isFalse);
   });
 
   test('task states have labels', () {

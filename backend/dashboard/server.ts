@@ -562,16 +562,66 @@ try {
 }
 startBackgroundLoops(broker);
 
+// The broker is a separate daemon: if it goes away (stopped by hand, crashed, or another
+// app's quit stopped it), start it again rather than show "Broker not running" until a restart
+let brokerHealing = false;
+setInterval(async () => {
+  if (brokerHealing || shuttingDown) return;
+  brokerHealing = true;
+  try {
+    if (!(await broker.isAlive())) {
+      console.error("[web-dashboard] The broker is not running — starting it again");
+      await ensureBroker(broker);
+      await fetchAndBroadcast();
+    }
+  } catch (e) {
+    console.error(`[web-dashboard] Could not restart the broker: ${e instanceof Error ? e.message : e}`);
+  } finally {
+    brokerHealing = false;
+  }
+}, 10_000);
+
 // Start polling
 await startPolling();
 
-// Agents launched from the browser belong to this process: stop them with it
-function shutdown() {
+// Agents launched from the browser belong to this process: stop them with it.
+// The desktop app (MULTIAGENTS_STOP_BROKER_ON_EXIT=1) also stops the broker when nothing
+// else uses it, so quitting the app leaves no background process; a broker that another
+// agent or `multiagents` session still talks to stays up.
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   shutdownRuntime();
+  if (process.env.MULTIAGENTS_STOP_BROKER_ON_EXIT === "1") {
+    try { await stopIdleBroker(); } catch (e) { console.error(`[web-dashboard] Broker left running: ${e instanceof Error ? e.message : e}`); }
+  }
   process.exit(0);
 }
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
+
+/** Stop the broker once no live process is registered with it (our agents take a moment to exit). */
+async function stopIdleBroker(): Promise<void> {
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const deadline = Date.now() + 3_000;
+  for (;;) {
+    const peers = await broker.listPeers({ scope: "machine", cwd: "/", git_root: null }).catch(() => null);
+    if (peers === null) return; // broker already gone
+    const live = peers.filter((p) => typeof p.pid === "number" && p.pid !== process.pid && alive(p.pid));
+    if (!live.length) break;
+    if (Date.now() > deadline) {
+      console.error(`[web-dashboard] Broker still used by ${live.length} process(es); leaving it running`);
+      return;
+    }
+    await Bun.sleep(250);
+  }
+  const health = await fetch(`${BROKER_URL}/health`, { signal: AbortSignal.timeout(1_500) }).then((r) => r.json() as Promise<{ pid?: number }>).catch(() => null);
+  if (health?.pid && health.pid !== process.pid) {
+    console.error(`[web-dashboard] Nothing else uses the broker — stopping it (pid ${health.pid})`);
+    try { process.kill(health.pid, "SIGTERM"); } catch { /* already gone */ }
+  }
+}
 
 console.error(`[web-dashboard] Listening on http://${WEB_DASHBOARD_HOST}:${WEB_DASHBOARD_PORT}${WEB_TOKEN ? " (token required)" : ""}`);
 console.error(`[web-dashboard] Session: ${sessionId ?? "(none — waiting for session)"}`);

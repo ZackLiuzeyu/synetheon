@@ -143,7 +143,21 @@ export function aggregateReviews(entries: KnowledgeEntry[]): Review[] {
  * CLI catches different mistakes), preferring reviewer/QA roles; if the team has only one
  * vendor, the other teammates. At most `max`.
  */
-export function pickReviewers(author: Pick<Slot, "id" | "agent_type">, team: Slot[], max = 3): Slot[] {
+/**
+ * Whose model an agent runs on, for "a different vendor": the provider for API agents and for
+ * Claude Code on another vendor's API (DeepSeek through Claude Code and through the API are the
+ * same models), the CLI for other agent CLIs, otherwise the agent type.
+ */
+export function vendorOf(s: Pick<Slot, "agent_type"> & Partial<Pick<Slot, "context_snapshot">>): string {
+  let snap: Record<string, unknown> = {};
+  try { snap = JSON.parse(s.context_snapshot ?? "{}") ?? {}; } catch { /* none */ }
+  const provider = typeof snap.provider_id === "string" && snap.provider_id ? snap.provider_id : "";
+  if ((s.agent_type === "api" || s.agent_type === "claude") && provider) return `provider:${provider}`;
+  if (s.agent_type === "custom" && typeof snap.cli_id === "string" && snap.cli_id) return `cli:${snap.cli_id}`;
+  return s.agent_type;
+}
+
+export function pickReviewers(author: Pick<Slot, "id" | "agent_type"> & Partial<Pick<Slot, "context_snapshot">>, team: Slot[], max = 3): Slot[] {
   // Disconnected agents stay eligible: a one-shot CLI (Gemini) sits disconnected in standby
   // and is woken by the request message. Released agents are done for good.
   const pool = team.filter((s) => s.id !== author.id && s.task_state !== "released");
@@ -151,7 +165,11 @@ export function pickReviewers(author: Pick<Slot, "id" | "agent_type">, team: Slo
     (/review|qa|check|statist|method|审|核/i.test(`${s.role ?? ""} ${s.display_name ?? ""}`) ? 0 : 2) + (s.status === "connected" ? 0 : 1);
   const sorted = [...pool].sort((a, b) => score(a) - score(b) || a.id - b.id);
   const byVendor = new Map<string, Slot>();
-  for (const s of sorted) if (s.agent_type !== author.agent_type && !byVendor.has(s.agent_type)) byVendor.set(s.agent_type, s);
+  const mine = vendorOf(author);
+  for (const s of sorted) {
+    const v = vendorOf(s);
+    if (v !== mine && !byVendor.has(v)) byVendor.set(v, s);
+  }
   const picked = [...byVendor.values()];
   if (picked.length === 0) return sorted.slice(0, Math.min(max, 2));
   return picked.slice(0, max);

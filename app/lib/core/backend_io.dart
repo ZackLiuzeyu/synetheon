@@ -149,6 +149,8 @@ class LocalBackendImpl implements LocalBackend {
     env
       ..['PATH'] = '${File(bun).parent.path}$_sep$path'
       ..['MULTIAGENTS_NO_OPEN'] = '1'
+      // Quitting the app also stops the broker when nothing else uses it (no background process left)
+      ..['MULTIAGENTS_STOP_BROKER_ON_EXIT'] = '1'
       ..['MULTIAGENTS_WEB_PORT'] = '${o.port}'
       ..['MULTIAGENTS_WEB_HOST'] = o.lan ? '0.0.0.0' : '127.0.0.1'
       ..remove('MULTIAGENTS_WEB_TOKEN');

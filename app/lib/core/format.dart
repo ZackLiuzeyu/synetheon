@@ -108,6 +108,8 @@ const effortOptions = {
   'claude': ['low', 'medium', 'high', 'xhigh', 'max'],
   'codex': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gemini': <String>[],
+  // Other agent CLIs have no common reasoning-effort flag
+  'custom': <String>[],
   'api': ['minimal', 'low', 'medium', 'high'],
 };
 
@@ -124,10 +126,14 @@ const roleSuggestions = [
   'Reviewer',
 ];
 
-const agentTypes = ['claude', 'codex', 'gemini', 'api'];
+const agentTypes = ['claude', 'codex', 'gemini', 'custom', 'api'];
 
 String agentTypeName(String t) => switch (t) {
   'gemini' => 'antigravity (gemini)',
+  'custom' => tr('Other agent CLI (Qwen Code, Kimi, iFlow…)'),
   'api' => tr('Other (OpenAI-compatible API)'),
   _ => t,
 };
+
+/// Agents that run unattended (no step approvals): Antigravity and other CLIs
+bool unattendedType(String t) => t == 'gemini' || t == 'custom';

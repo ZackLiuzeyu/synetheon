@@ -8,6 +8,7 @@
 // recorded as approval requests in the broker and waited on until decided.
 // ============================================================================
 
+import { ALL_TOOLS } from "../adapters/protocol-text.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
 import type { ActivityKind, ApprovalMode } from "../shared/types.ts";
 import { log } from "../shared/utils.ts";
@@ -267,6 +268,70 @@ export function geminiActivity(event: Record<string, any>, tools = new Map<strin
       return [{ kind: "turn_end", title: `Turn ${event.status ?? "finished"}`, data: { stats: event.stats } }];
     default:
       return [];
+  }
+}
+
+/**
+ * Any other agent CLI's JSON lines (agent type "custom"). Each line is read in the format it is
+ * in: Claude-style stream-json (Qwen Code, CodeBuddy, Cursor), Gemini CLI / Antigravity events,
+ * or OpenAI-style messages (Kimi CLI: {role: "assistant", content, tool_calls} / {role: "tool"}).
+ */
+export function cliActivity(event: Record<string, any>, tools: Map<string, { name: string; title: string }>): ActivityItem[] {
+  if (!event || typeof event !== "object") return [];
+  const t = event.type;
+  if ((t === "system" && event.subtype === "init") || (t === "assistant" && event.message) || (t === "user" && event.message) || (t === "result" && ("usage" in event || "subtype" in event || "is_error" in event))) {
+    return claudeActivity(event, tools);
+  }
+  if (event.event || ["init", "message", "tool_use", "tool_result", "error", "result"].includes(t)) {
+    return geminiActivity(event, tools);
+  }
+  if (event.role === "assistant") {
+    const items: ActivityItem[] = [];
+    const text = contentText(event.content);
+    if (text.trim()) items.push({ kind: "text", title: "Reply", detail: text });
+    for (const call of Array.isArray(event.tool_calls) ? event.tool_calls : []) {
+      const name = String(call?.function?.name ?? call?.name ?? "tool");
+      let input: Record<string, unknown> = {};
+      try { input = typeof call?.function?.arguments === "string" ? JSON.parse(call.function.arguments) : (call?.function?.arguments ?? {}); } catch { /* not JSON */ }
+      const title = describeTool(name, input);
+      const id = String(call?.id ?? name);
+      tools.set(id, { name, title });
+      items.push({ kind: "tool_call", title, data: { tool: name, input, tool_use_id: id, team: cliTeamTool(name) } });
+    }
+    return items;
+  }
+  if (event.role === "tool") {
+    const id = String(event.tool_call_id ?? "");
+    const call = tools.get(id);
+    tools.delete(id);
+    return [{ kind: "tool_result", title: `Result${call ? ` · ${call.title}` : ""}`, detail: contentText(event.content), data: { tool_use_id: id, tool: call?.name, team: call ? cliTeamTool(call.name) : false } }];
+  }
+  return [];
+}
+
+/** A team tool under any CLI's naming: mcp__multiagents-peer__x, multiagents-peer__x, multiagents-peer.x, or bare x. */
+function cliTeamTool(name: string): boolean {
+  if (isTeamTool(name) || /multiagents/.test(name)) return true;
+  return (ALL_TOOLS as readonly string[]).includes(name.replace(/^.*?(__|\.|\/)/, ""));
+}
+
+/**
+ * Plain-text CLI output → timeline: lines are gathered into one "Reply" per burst (flushed by
+ * the caller on a pause or at exit), so a chatty CLI does not make one entry per line.
+ */
+export class TextActivity {
+  private lines: string[] = [];
+  constructor(private push: (item: ActivityItem) => void) {}
+  add(line: string): void {
+    // Spinners and progress bars redraw with control characters; keep what a person would read
+    const clean = line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "").trimEnd();
+    if (clean.trim()) this.lines.push(clean);
+    if (this.lines.length >= 200) this.flush();
+  }
+  flush(): void {
+    if (!this.lines.length) return;
+    this.push({ kind: "text", title: "Output", detail: this.lines.join("\n") });
+    this.lines = [];
   }
 }
 

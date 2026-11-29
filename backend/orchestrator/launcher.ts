@@ -20,7 +20,8 @@ import { getStructuredRolePractices } from "../adapters/role-practices.ts";
 import { ClaudeDriver, type ClaudeSession } from "./claude-driver.ts";
 import { ApiDriver } from "./api-driver.ts";
 import { AgyDriver } from "./agy-driver.ts";
-import { getProvider, loadProviders } from "../shared/providers.ts";
+import { getProvider, loadProviders, claudeProviderEnv } from "../shared/providers.ts";
+import { buildCliArgv, getCliProfile, loadCliProfiles, writeCliMcpConfig } from "../shared/cli-profiles.ts";
 import { CodexDriver } from "./codex-driver.ts";
 import { parseApprovalMode } from "./activity.ts";
 import { claudeModeFor, codexPolicyFor, claudeSandboxSettings, confineCommand, confineEnabled } from "./confinement.ts";
@@ -105,6 +106,8 @@ export interface LaunchResult {
   claudeDriver?: ClaudeSession;
   /** Model, effort and approval mode the agent was launched with */
   settings?: { model?: string; effort?: string; approvalMode?: ApprovalMode };
+  /** How to read a process agent's stdout: Gemini stream-json (default) or any CLI's output */
+  output?: "gemini" | "cli";
 }
 
 /** CLI binary name for each agent type. */
@@ -132,6 +135,11 @@ export async function detectAgent(type: AgentType): Promise<AgentDetection> {
   if (type === "api") {
     const providers = loadProviders();
     return providers.length ? { available: true, version: providers.map((p) => p.name).join(", "), path: "api" } : { available: false };
+  }
+  // Custom agents: available once any configured CLI is installed
+  if (type === "custom") {
+    const found = loadCliProfiles().filter((p) => whichCommand(p.command));
+    return found.length ? { available: true, version: found.map((p) => p.name).join(", "), path: "custom" } : { available: false };
   }
   const cmd = AGENT_COMMANDS[type];
   if (!cmd) {
@@ -393,8 +401,10 @@ interface AgentIdentity {
   model?: string;
   effort?: string;
   approvalMode?: ApprovalMode;
-  /** API agents: the provider to call */
+  /** API agents: the provider to call; Claude agents: an Anthropic-compatible provider (DeepSeek, Kimi…) */
   providerId?: string;
+  /** Custom agents: the CLI profile (shared/cli-profiles.ts) */
+  cliId?: string;
   /** Project confinement (see confinement.ts); on unless the session turns it off */
   confine?: boolean;
   /** The CLI behind the agent (prompts add Antigravity's rules for gemini) */
@@ -402,7 +412,7 @@ interface AgentIdentity {
 }
 
 /** Model, effort and approval mode stored in a slot's snapshot. */
-export function slotSettings(slot: Pick<Slot, "context_snapshot">): { model?: string; effort?: string; approvalMode: ApprovalMode; tokenLimit?: number; providerId?: string } {
+export function slotSettings(slot: Pick<Slot, "context_snapshot">): { model?: string; effort?: string; approvalMode: ApprovalMode; tokenLimit?: number; providerId?: string; cliId?: string } {
   let snap: Record<string, unknown> = {};
   try { snap = JSON.parse(slot.context_snapshot ?? "{}") ?? {}; } catch { /* no snapshot */ }
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -413,6 +423,7 @@ export function slotSettings(slot: Pick<Slot, "context_snapshot">): { model?: st
     approvalMode: parseApprovalMode(snap.approval_mode),
     tokenLimit: Number.isFinite(limit) && limit > 0 ? limit : undefined,
     providerId: text(snap.provider_id),
+    cliId: text(snap.cli_id),
   };
 }
 
@@ -628,13 +639,21 @@ async function spawnClaudeAgent(
   brokerClient: BrokerClient,
   resumeSessionId?: string,
 ): Promise<LaunchResult> {
+  // Claude Code on another vendor's Anthropic-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax…)
+  const env = agentEnv(identity);
+  const provider = identity.providerId ? getProvider(identity.providerId) : null;
+  if (identity.providerId) {
+    if (!provider) throw new Error(`Model provider "${identity.providerId}" is not configured any more — pick another under the agent's settings`);
+    Object.assign(env, claudeProviderEnv(provider, identity.model));
+    for (const k of ["ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"]) delete env[k];
+  }
   const spawnOpts = {
     cwd: identity.projectDir,
-    env: agentEnv(identity),
+    env,
     mcpConfig: claudeMcpConfig(identity, { driverMode: true }),
     appendSystemPrompt: claudeSystemPromptAppend(identity.role, identity.roleDescription),
     maxTurns: CLAUDE_MAX_TURNS,
-    model: identity.model || process.env.MULTIAGENTS_CLAUDE_MODEL || undefined,
+    model: identity.model || (provider ? provider.default_model : process.env.MULTIAGENTS_CLAUDE_MODEL) || undefined,
     effort: identity.effort,
     permissionMode: claudeLaunchMode(identity.approvalMode ?? "bypass", identity.confine !== false),
     ...(identity.confine !== false ? { settings: claudeSandboxSettings() } : {}),
@@ -826,19 +845,48 @@ async function spawnCodexAgent(
 }
 
 /** Spawn a one-shot Gemini (or custom) process; messages reach it through tool results. */
+/** argv and env for a custom agent: its CLI profile's template, the team-tools server written where the CLI reads it. */
+export function customAgentCommand(identity: AgentIdentity, taskPrompt: string): { argv: string[]; env: Record<string, string | undefined>; profileName: string; stateDirs: string[] } {
+  const profile = getCliProfile(identity.cliId);
+  if (!profile) throw new Error(`CLI "${identity.cliId ?? ""}" is not configured — pick one under Settings → Agent CLIs`);
+  const exe = whichCommand(profile.command);
+  if (!exe) throw new Error(`${profile.name} is not installed (${profile.command} not found on PATH)${profile.install ? ` — install it with: ${profile.install}` : ""}`);
+  const base = mcpServerCommand("custom");
+  const port = brokerPortOverride();
+  const identityArgs = ["--session", identity.sessionId, "--slot", String(identity.slotId), "--role", identity.role, "--name", identity.name, ...(port ? ["--port", port] : [])];
+  const portEnv = port ? { MULTIAGENTS_PORT: port } : undefined;
+  const mcpFile = writeCliMcpConfig(
+    profile,
+    identity.projectDir,
+    identity.slotId,
+    { command: process.execPath, args: [...base.args, ...identityArgs], ...(portEnv ? { env: portEnv } : {}) },
+    { command: process.execPath, args: base.args, ...(portEnv ? { env: portEnv } : {}) },
+  );
+  const argv = buildCliArgv(profile, { prompt: taskPrompt, model: identity.model, mcpFile, cwd: identity.projectDir });
+  argv[0] = exe;
+  return { argv, env: { ...agentEnv(identity), ...(profile.env ?? {}) }, profileName: profile.name, stateDirs: profile.state_dirs ?? [] };
+}
+
 function spawnProcessAgent(agentType: AgentType, identity: AgentIdentity, taskPrompt: string, conversation?: string): LaunchResult {
-  const cmd = AGENT_COMMANDS[agentType];
-  if (!cmd) {
-    throw new Error(`No CLI command configured for agent type: ${agentType}`);
+  let argv: string[];
+  let env = agentEnv(identity);
+  let stateDirs: string[] = [];
+  if (agentType === "custom") {
+    ({ argv, env, stateDirs } = customAgentCommand(identity, taskPrompt));
+  } else {
+    const cmd = AGENT_COMMANDS[agentType];
+    if (!cmd) {
+      throw new Error(`No CLI command configured for agent type: ${agentType}`);
+    }
+    argv = [cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model, conversation })];
   }
-  const argv = [cmd, ...buildCliArgs(agentType, taskPrompt, { model: identity.model, conversation })];
   // These CLIs have no approval channel: under confinement the kernel blocks writes outside the project
-  const proc = Bun.spawn(identity.confine !== false ? confineCommand(argv, identity.projectDir) : argv, {
+  const proc = Bun.spawn(identity.confine !== false ? confineCommand(argv, identity.projectDir, stateDirs) : argv, {
     cwd: identity.projectDir,
-    stdin: "pipe",
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    env: agentEnv(identity),
+    env,
   });
 
   // Per-PID slot assignment file so the MCP server subprocess can discover its
@@ -852,7 +900,7 @@ function spawnProcessAgent(agentType: AgentType, identity: AgentIdentity, taskPr
     );
   } catch { /* best effort */ }
 
-  return { slotId: identity.slotId, pid: proc.pid, process: proc };
+  return { slotId: identity.slotId, pid: proc.pid, process: proc, ...(agentType === "custom" ? { output: "cli" as const } : {}) };
 }
 
 /**
@@ -887,7 +935,9 @@ export async function launchAgent(
     id: slot.id,
     context_patch: {
       model: config.model ?? null, effort: config.effort ?? null, approval_mode: approvalMode,
-      ...(config.agent_type === "api" ? { provider_id: config.provider ?? null, provider_name: getProvider(config.provider)?.name ?? null } : {}),
+      ...(config.agent_type === "api" || (config.agent_type === "claude" && config.provider)
+        ? { provider_id: config.provider ?? null, provider_name: getProvider(config.provider)?.name ?? null } : {}),
+      ...(config.agent_type === "custom" ? { cli_id: config.cli ?? null, cli_name: getCliProfile(config.cli)?.name ?? null } : {}),
     },
   });
 
@@ -946,6 +996,7 @@ export async function launchAgent(
     effort: config.effort || undefined,
     approvalMode,
     providerId: config.provider || undefined,
+    cliId: config.cli || undefined,
     confine: confineEnabled(await brokerClient.getSession(sessionId).catch(() => null)),
     agentType: config.agent_type,
   };

@@ -30,6 +30,9 @@ export interface ApiProvider {
   output_price?: number;
   /** Context window in tokens; older turns are trimmed to stay within it (default 64000) */
   context_tokens?: number;
+  /** The vendor's Anthropic-compatible endpoint (e.g. https://api.deepseek.com/anthropic): Claude Code
+   *  agents can then run on this provider's models with Claude Code's own tools */
+  anthropic_base_url?: string;
 }
 
 /** What the browser gets: the key masked. */
@@ -108,9 +111,39 @@ export function saveProvider(input: Partial<ApiProvider> & { name: string; base_
     input_price: positive(input.input_price),
     output_price: positive(input.output_price),
     context_tokens: positive(input.context_tokens),
+    anthropic_base_url: optionalUrl(input.anthropic_base_url),
   };
   writeProviders(existing ? list.map((p) => (p.id === provider.id ? provider : p)) : [...list, provider]);
   return provider;
+}
+
+function optionalUrl(v: unknown): string | undefined {
+  const t = typeof v === "string" ? v.trim().replace(/\/+$/, "") : "";
+  if (!t) return undefined;
+  let u: URL;
+  try { u = new URL(t); } catch { throw new Error("The Anthropic-compatible URL is not a valid URL"); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("The Anthropic-compatible URL must start with http:// or https://");
+  return t;
+}
+
+/**
+ * Environment that points Claude Code at a provider's Anthropic-compatible endpoint. Every model
+ * tier (opus/sonnet/haiku aliases, background tasks) maps to the chosen model, since the vendor
+ * does not know Anthropic's model names.
+ */
+export function claudeProviderEnv(p: ApiProvider, model?: string): Record<string, string> {
+  if (!p.anthropic_base_url) throw new Error(`${p.name} has no Anthropic-compatible URL — add it under Model providers to run Claude Code on it`);
+  const m = model?.trim() || p.default_model || "";
+  const env: Record<string, string> = {
+    ANTHROPIC_BASE_URL: p.anthropic_base_url,
+    ANTHROPIC_AUTH_TOKEN: resolveApiKey(p),
+    // Telemetry and update checks go to Anthropic; nothing for a third-party endpoint
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  };
+  if (m) {
+    for (const k of ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"]) env[k] = m;
+  }
+  return env;
 }
 
 function positive(v: unknown): number | undefined {

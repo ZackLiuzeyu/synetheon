@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  vendorOf,
   aggregateReviews,
   decisionKey,
   formatReview,
@@ -86,6 +87,20 @@ describe("pickReviewers", () => {
   test("single-vendor team falls back to other teammates", () => {
     const team = [slot(1, "claude"), slot(2, "claude"), slot(3, "claude")];
     expect(pickReviewers(team[0]!, team).map((s) => s.id)).toEqual([2, 3]);
+  });
+  test("the vendor is whose model runs: provider for API and Claude-on-another-API, the CLI for other CLIs", () => {
+    const snap = (s: Slot, o: Record<string, string>) => ({ ...s, context_snapshot: JSON.stringify(o) }) as Slot;
+    const team = [
+      slot(1, "claude"),
+      snap(slot(2, "claude"), { provider_id: "deepseek" }),
+      snap(slot(3, "api"), { provider_id: "deepseek" }),
+      snap(slot(4, "custom"), { cli_id: "qwen" }),
+      snap(slot(5, "custom"), { cli_id: "kimi" }),
+    ];
+    // Claude-on-DeepSeek and the DeepSeek API agent are one vendor; Qwen Code and Kimi are two
+    expect(pickReviewers(team[0]!, team).map((s) => s.id)).toEqual([2, 4, 5]);
+    expect(pickReviewers(team[2]!, team).map((s) => s.id)).toEqual([1, 4, 5]);
+    expect(vendorOf(team[3]!)).toBe("cli:qwen");
   });
 });
 

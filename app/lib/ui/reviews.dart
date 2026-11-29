@@ -32,6 +32,7 @@ String _vendor(String type) => switch (type) {
   'codex' => 'Codex',
   'gemini' => 'Gemini',
   'api' => 'API',
+  'custom' => 'CLI',
   _ => type,
 };
 

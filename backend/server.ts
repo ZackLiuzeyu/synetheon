@@ -41,8 +41,14 @@ async function main() {
       await new ClaudeAdapter("api").start();
       break;
     }
+    case "custom": {
+      // Any other agent CLI (shared/cli-profiles.ts): one process per turn, like agy -p
+      const { CliAdapter } = await import("./adapters/cli-adapter.ts");
+      await new CliAdapter().start();
+      break;
+    }
     default: {
-      // For 'custom' or unknown types, fall back to Claude adapter behavior
+      // Unknown types fall back to Claude adapter behavior
       const { ClaudeAdapter } = await import("./adapters/claude-adapter.ts");
       await new ClaudeAdapter().start();
       break;

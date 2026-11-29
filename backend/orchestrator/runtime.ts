@@ -42,7 +42,7 @@ import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
-import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, describeTool, isTeamTool } from "./activity.ts";
+import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool } from "./activity.ts";
 
 const LOG_PREFIX = "orchestrator";
 const BROKER_URL = brokerUrl();
@@ -95,6 +95,7 @@ interface LaunchedAgent {
   codexDriver?: CodexDriver;
   claudeDriver?: ClaudeSession;
   settings?: { model?: string; effort?: string; approvalMode?: string };
+  output?: "gemini" | "cli";
 }
 
 async function slotIsReleased(slotId: number, brokerClient: BrokerClient): Promise<boolean> {
@@ -161,7 +162,17 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
     const live = new LiveTracker(sessionId, slotId, brokerClient);
     const tools = new Map<string, { name: string; title: string }>();
     let conversation: string | undefined;
+    // Any other CLI (custom): its JSON lines in whichever format they come, plain text in bursts
+    const cli = result.output === "cli";
+    const text = new TextActivity((item) => recorder.push(item));
+    let textTimer: ReturnType<typeof setTimeout> | null = null;
+    const stderrTail: string[] = [];
     monitorProcess(result.process, slotId, sessionId, brokerClient, handleEvent, (event) => {
+      if (cli) {
+        text.flush();
+        recorder.push(...cliActivity(event, tools));
+        return;
+      }
       recorder.push(...geminiActivity(event, tools));
       live.gemini(event as Record<string, any>);
       // agy names its conversation on init; the next wake-up resumes it (launcher relaunchIntoSlot)
@@ -170,8 +181,20 @@ function trackLaunch(sessionId: string, slotId: number, result: LaunchedAgent, b
         conversation = id;
         brokerClient.updateSlot({ id: slotId, context_patch: { gemini_conversation_id: id } }).catch(() => {});
       }
-    });
-    result.process.exited.then(() => {
+    }, cli ? (line) => {
+      text.add(line);
+      if (textTimer) clearTimeout(textTimer);
+      textTimer = setTimeout(() => text.flush(), 1500);
+    } : undefined, cli ? (line) => {
+      stderrTail.push(line);
+      if (stderrTail.length > 15) stderrTail.shift();
+    } : undefined);
+    if (cli) recorder.push({ kind: "status", title: "Turn started" });
+    result.process.exited.then((code) => {
+      if (textTimer) clearTimeout(textTimer);
+      text.flush();
+      if (cli && code !== 0 && stderrTail.length) recorder.push({ kind: "error", title: "Error", detail: stderrTail.join("\n") });
+      if (cli) recorder.push({ kind: "turn_end", title: code === 0 ? "Turn finished" : `Turn ended (exit code ${code})` });
       // One-shot CLIs (agy -p) exit after their turn: the slot is then in standby, not running,
       // so a message to it relaunches it (ensureSlotAlive, process watchdog)
       const current = activeProcesses.get(sessionId);
@@ -2249,7 +2272,10 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
     }
     return agentsStillWorkingVerdict(slots as any, (id) => {
       const state = activeDrivers.get(sessionId, id);
-      return !!state && state.driver.alive && (state.kind === "claude" ? state.driver.busy : state.driver.activeTurnId !== null);
+      if (state) return state.driver.alive && (state.kind === "claude" ? state.driver.busy : state.driver.activeTurnId !== null);
+      // A one-shot process agent (custom CLI, agy -p) is mid-turn for as long as its process runs
+      const proc = activeProcesses.get(sessionId)?.get(id);
+      return proc !== undefined && proc.exitCode === null;
     }, (id) => unread.get(id) ?? 0);
   }
 

@@ -102,15 +102,19 @@ export function monitorProcess(
   onEvent: (event: AgentEvent) => void,
   /** Every JSON line the process prints (the activity timeline reads Gemini's stream-json here) */
   onJson?: (parsed: any) => void,
+  /** Every non-JSON stdout line (plain-text CLIs) */
+  onText?: (line: string) => void,
+  /** Every stderr line */
+  onStderr?: (line: string) => void,
 ): void {
   // Read stdout for JSON progress lines
   if (isReadableStream(proc.stdout)) {
-    readStream(proc.stdout, slotId, sessionId, brokerClient, onEvent, onJson);
+    readStream(proc.stdout, slotId, sessionId, brokerClient, onEvent, onJson, onText);
   }
 
   // Read stderr for error output
   if (isReadableStream(proc.stderr)) {
-    readStderr(proc.stderr, slotId, sessionId, onEvent);
+    readStderr(proc.stderr, slotId, sessionId, onEvent, onStderr);
   }
 
   // Monitor process exit
@@ -127,6 +131,7 @@ async function readStream(
   brokerClient: BrokerClient,
   onEvent: (event: AgentEvent) => void,
   onJson?: (parsed: any) => void,
+  onText?: (line: string) => void,
 ): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
@@ -144,9 +149,11 @@ async function readStream(
       for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        await processLine(trimmed, slotId, sessionId, brokerClient, onEvent, onJson);
+        await processLine(trimmed, slotId, sessionId, brokerClient, onEvent, onJson, onText);
       }
     }
+    const rest = buffer.trim();
+    if (rest) await processLine(rest, slotId, sessionId, brokerClient, onEvent, onJson, onText);
   } catch (err) {
     log(LOG_PREFIX, `stdout reader error for slot ${slotId}: ${err}`);
   }
@@ -192,12 +199,19 @@ async function processLine(
   brokerClient: BrokerClient,
   onEvent: (event: AgentEvent) => void,
   onJson?: (parsed: any) => void,
+  onText?: (line: string) => void,
 ): Promise<void> {
   let parsed: any;
   try {
     parsed = JSON.parse(line);
   } catch {
-    return; // Not JSON — plain text output, ignore
+    // Not JSON — plain text output
+    try { onText?.(line); } catch { /* the timeline must not break monitoring */ }
+    return;
+  }
+  if (parsed === null || typeof parsed !== "object") {
+    try { onText?.(line); } catch { /* ok */ }
+    return;
   }
   try { onJson?.(parsed); } catch { /* the timeline must not break monitoring */ }
   await processEvent(parsed, slotId, sessionId, brokerClient, onEvent);
@@ -388,6 +402,7 @@ async function readStderr(
   slotId: number,
   sessionId: string,
   onEvent: (event: AgentEvent) => void,
+  onLine?: (line: string) => void,
 ): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
@@ -405,6 +420,7 @@ async function readStderr(
       for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
+        try { onLine?.(trimmed); } catch { /* ok */ }
 
         // Check for error patterns
         if (/error|fatal|panic|exception/i.test(trimmed)) {
