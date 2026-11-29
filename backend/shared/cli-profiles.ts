@@ -115,6 +115,9 @@ export const CLI_PRESETS: CliProfile[] = [
     state_dirs: [".copilot"],
     mcp: { kind: "file" },
     output: "text",
+    // Which models a Copilot plan may use differs per account (`copilot help config` lists all of
+    // them; on the account this was tried with only "auto" ran). Leave the model empty, or "auto".
+    models: ["auto"],
     install: "npm install -g @github/copilot",
     docs: "https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli",
     verified: true,
