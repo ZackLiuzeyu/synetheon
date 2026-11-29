@@ -10,6 +10,7 @@
  * Run directly: bun broker.ts
  */
 
+import { isReviewerRole } from "./shared/roles.ts";
 import { Database } from "bun:sqlite";
 import { normalize } from "node:path";
 import {
@@ -1777,15 +1778,15 @@ Bun.serve({
           const thisSlot = db.query("SELECT * FROM slots WHERE id = ?").get(peer.slot_id) as any;
 
           // Reviewers/QA auto-approve on signal_done — they don't need external review.
-          const isReviewerRole = thisSlot.role && /qa|review|test|lead/i.test(thisSlot.role);
-          const newTaskState = isReviewerRole ? "approved" : "done_pending_review";
+          const selfApproves = isReviewerRole(thisSlot.role);
+          const newTaskState = selfApproves ? "approved" : "done_pending_review";
           db.run("UPDATE slots SET task_state = ? WHERE id = ?", [newTaskState, peer.slot_id]);
 
           let notifiedCount = 0;
           for (const targetSlot of allSlots) {
             // Notify connected peers AND driver-managed slots (no peer_id but status=connected)
             if (targetSlot.status === "connected") {
-              const isReviewerLike = targetSlot.role && /qa|review|test|lead/i.test(targetSlot.role);
+              const isReviewerLike = isReviewerRole(targetSlot.role);
               const msgType = isReviewerLike ? "review_request" : "task_complete";
               const toId = targetSlot.peer_id ?? `__slot_${targetSlot.id}__`;
               db.run(
@@ -1858,7 +1859,7 @@ Bun.serve({
           const allSlots = db.query("SELECT role FROM slots WHERE session_id = ? AND id != ?").all(session_id, target_slot_id) as { role: string }[];
           const reviewRoles = new Set<string>();
           for (const s of allSlots) {
-            if (s.role && /qa|review|test|lead/i.test(s.role)) {
+            if (isReviewerRole(s.role)) {
               reviewRoles.add(s.role.toLowerCase());
             }
           }
@@ -1879,12 +1880,12 @@ Bun.serve({
             ).all(session_id) as Array<{ id: number; role: string | null; task_state: string }>;
 
             const unapprovedWorkers = liveSlots.filter(
-              (s) => !/qa|review|test|lead/i.test(s.role ?? "") && s.task_state !== "approved"
+              (s) => !isReviewerRole(s.role) && s.task_state !== "approved"
             );
 
             if (unapprovedWorkers.length === 0) {
               const activeReviewers = liveSlots.filter(
-                (s) => /qa|review|test|lead/i.test(s.role ?? "") && s.task_state !== "approved"
+                (s) => isReviewerRole(s.role) && s.task_state !== "approved"
               );
               for (const rev of activeReviewers) {
                 db.run("UPDATE slots SET task_state = 'approved' WHERE id = ?", [rev.id]);

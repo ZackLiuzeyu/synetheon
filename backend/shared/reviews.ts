@@ -8,6 +8,7 @@
 //   review:<id>:r<round>:v:<slot>   one reviewer's verdict for that round
 //   review:<id>:r<round>:reply      the author's answer (accept the points, or dispute them)
 //   review:<id>:r<round>:decision   the person's ruling
+import { isReviewerRole } from "./roles.ts";
 import type { KnowledgeEntry, Slot } from "./types.ts";
 
 export const REVIEW_CATEGORY = "review" as const;
@@ -162,7 +163,7 @@ export function pickReviewers(author: Pick<Slot, "id" | "agent_type"> & Partial<
   // and is woken by the request message. Released agents are done for good.
   const pool = team.filter((s) => s.id !== author.id && s.task_state !== "released");
   const score = (s: Slot) =>
-    (/review|qa|check|statist|method|审|核/i.test(`${s.role ?? ""} ${s.display_name ?? ""}`) ? 0 : 2) + (s.status === "connected" ? 0 : 1);
+    (isReviewerRole(s.role) || /check|statist|method|审|核/i.test(`${s.role ?? ""} ${s.display_name ?? ""}`) ? 0 : 2) + (s.status === "connected" ? 0 : 1);
   const sorted = [...pool].sort((a, b) => score(a) - score(b) || a.id - b.id);
   const byVendor = new Map<string, Slot>();
   const mine = vendorOf(author);

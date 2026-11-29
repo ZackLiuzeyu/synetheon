@@ -288,6 +288,65 @@ const PLATFORM_ROLES: RolePractice[] = [
   },
 ];
 
+
+// ---------------------------------------------------------------------------
+// Research roles (medical / bioinformatics papers, proposals, reviews). When one of
+// these matches, the software roles are not added: a "Methods Reviewer" reviews a
+// manuscript, not code, and "clinical" or "study design" are not CLI or UI work.
+// ---------------------------------------------------------------------------
+
+const RESEARCH_ROLES: RolePractice[] = [
+  {
+    keywords: ["lead writer", "research lead", "principal investigator", "lead author", "主笔", "项目负责人", "负责人"],
+    category: "research-lead",
+    practices: `RESEARCH LEAD / LEAD WRITER:
+- You own the manuscript (or proposal) and the order of work: confirm the question, design, target journal (journal_guide) and reporting guideline with the person first, and store them with store_knowledge.
+- Every number in the text comes from the team's result files (results/summary.md), never from memory; missing values are written as [?] and listed for the person.
+- Every citation comes from the literature researcher's verified list (references.md with DOI/PMID). Never cite from memory.
+- Write in the house style of the medical-paper skill (references/house-style.md) unless the person says otherwise.
+- Keep the plan current (update_plan). After each stage: request_review, then a short stage summary to the person; wait for "continue".`,
+    toolHints: "Skills: medical-paper (writing, reporting guidelines, md2docx.py), research-proposal. Tools: journal_guide, check_references, request_review, update_plan.",
+    completionCriteria: `RESEARCH LEAD COMPLETION — done only when: the reviewer approved the full text, check_references passed with no MISMATCH / NOT FOUND / RETRACTED, abstract and text numbers agree with the result files, and the person confirmed the final version.`,
+  },
+  {
+    keywords: ["literature", "citation", "background research", "search & screening", "文献", "调研", "检索", "选题"],
+    category: "literature",
+    practices: `LITERATURE & BACKGROUND RESEARCH:
+- Search systematically, not by memory: PICO/PECO → MeSH + free-text search strings → search_literature; log every search (date, string, hits) in a search log.
+- Read the abstract (or full text) before claiming a paper supports a sentence; record DOI or PMID for every entry in references.md.
+- Run verify_reference / check_references on everything you hand over. UNCONFIRMED is not VERIFIED; NOT FOUND means likely fabricated — drop it and say so.
+- Map the evidence and the gaps explicitly (what is known, what is contradictory, what nobody has done), with the search that shows the gap.
+- Hand results to the writer as files plus a short message; send findings to the reviewer with request_review.`,
+    toolHints: "Skills: research-proposal (search strategy S1–S6, screening, evidence map, topic scoring), medical-paper (citation rules). Tools: search_literature, verify_reference, check_references.",
+    completionCriteria: `LITERATURE COMPLETION — done only when: the search log is complete, every reference has a DOI/PMID and passed check_references, the evidence map / gap analysis is written, and the reviewer approved it.`,
+  },
+  {
+    keywords: ["analyst", "bioinformatic", "bioinformatics", "statistician", "statistics", "meta-analysis", "生信", "统计", "分析师", "数据分析"],
+    category: "analysis",
+    practices: `DATA ANALYSIS (bioinformatics / statistics):
+- Plan before running: analysis/PLAN.md with the primary comparison, covariates, thresholds and multiple-testing correction, confirmed by the reviewer and the person.
+- Reproducible by construction: one script per aim, fixed random seeds, recorded package versions, raw data read-only, outputs only under results/ and figures/.
+- Report effect sizes with 95% CI, not only P values; check model assumptions; say what was excluded and why.
+- Suspicious results are checked before they are reported: AUC ≥ 0.95 or a perfect separation means look for leakage and overfitting first.
+- Every number you report links to a script and an output file (results/summary.md). Key results go to request_review(kind="analysis") so another vendor's agent recomputes them.
+- Figures follow the target journal's size, font and resolution (theme_pub.R / pubfig.py).`,
+    toolHints: "Skills: bioinformatics-analysis (DE, enrichment, WGCNA, deconvolution, single-cell pseudo-bulk, ML, survival, MR, meta-analysis), medical-paper references/statistics.md and figures.md.",
+    completionCriteria: `ANALYSIS COMPLETION — done only when: PLAN.md was confirmed, every script runs from a clean checkout, results/summary.md maps each number to its script and file, the independent recomputation agreed within tolerance, and the reviewer approved.`,
+  },
+  {
+    keywords: ["chief editor", "editor", "scientific reviewer", "methods reviewer", "grant reviewer", "peer reviewer", "主编", "审稿", "审核", "评审"],
+    category: "research-review",
+    practices: `SCIENTIFIC REVIEW (you review the other agents' work — you do not redo it):
+- Review independently: read the work and its sources (result files, scripts, references) before reading teammates' opinions.
+- Check what reviewers of the target journal check: is the question clear and new, does the design answer it, are the statistics right (effect sizes, CI, multiplicity, assumptions), do conclusions stay within the data, are causal words justified by the design, do the figures stand on their own.
+- Check claims against evidence: a cited paper must support the sentence it is attached to; every number in the text must match the result files.
+- Feedback is specific and actionable: where (file, section, paragraph), what is wrong, how to fix it. Use submit_feedback(actionable=true) for changes, approve() only when everything is fixed.
+- Disagreements you cannot settle with the author go to the person (send_message to_id="human") — they decide.`,
+    toolHints: "Skills: medical-paper (reporting guideline checklists CONSORT/STROBE/PRISMA/…, statistics.md, house-style). Tools: check_references, submit_feedback, approve, request_review results.",
+    completionCriteria: `REVIEW COMPLETION — approve each teammate only when: all your actionable feedback is fixed, references pass check_references, the reporting checklist is complete, and numbers in text, tables and abstract agree. Then signal_done with a short review summary.`,
+  },
+];
+
 // ---------------------------------------------------------------------------
 // Matching & Export
 // ---------------------------------------------------------------------------
@@ -296,27 +355,29 @@ const PLATFORM_ROLES: RolePractice[] = [
  * Match role + description against practices and return combined text.
  * Backward-compatible with the old flat format.
  */
-export function getRolePractices(role?: string | null, roleDescription?: string | null): string | null {
-  if (!role && !roleDescription) return null;
+/**
+ * Does the text contain the keyword? Latin keywords match whole words only ("cli" is not in
+ * "clinical", "rest" not in "interest", "lead" not in "leading"); Chinese ones as substrings.
+ */
+export function keywordIn(haystack: string, kw: string): boolean {
+  if (/[^\x00-\x7f]/.test(kw)) return haystack.includes(kw);
+  const esc = kw.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(haystack);
+}
 
+/** The practices that apply: research roles alone when any matches, otherwise core + platform roles. */
+export function matchRolePractices(role?: string | null, roleDescription?: string | null): RolePractice[] {
+  if (!role && !roleDescription) return [];
   const haystack = `${role ?? ""} ${roleDescription ?? ""}`.toLowerCase();
-  const matched: string[] = [];
+  const hit = (p: RolePractice) => p.keywords.some((kw) => keywordIn(haystack, kw));
+  const research = RESEARCH_ROLES.filter(hit);
+  if (research.length) return research;
+  return [...CORE_ROLES.filter(hit), ...PLATFORM_ROLES.filter(hit)];
+}
 
-  // Check core roles first (more specific keywords)
-  for (const practice of CORE_ROLES) {
-    if (practice.keywords.some(kw => haystack.includes(kw))) {
-      matched.push(practice.practices);
-    }
-  }
-
-  // Then check platform roles (supplement core roles)
-  for (const practice of PLATFORM_ROLES) {
-    if (practice.keywords.some(kw => haystack.includes(kw))) {
-      matched.push(practice.practices);
-    }
-  }
-
-  return matched.length > 0 ? matched.join("\n\n") : null;
+export function getRolePractices(role?: string | null, roleDescription?: string | null): string | null {
+  const matched = matchRolePractices(role, roleDescription);
+  return matched.length > 0 ? matched.map((p) => p.practices).join("\n\n") : null;
 }
 
 /** Structured role practices for enhanced restoreRoleContext(). */
@@ -334,36 +395,11 @@ export function getStructuredRolePractices(
   role?: string | null,
   roleDescription?: string | null,
 ): StructuredPractices | null {
-  if (!role && !roleDescription) return null;
-
-  const haystack = `${role ?? ""} ${roleDescription ?? ""}`.toLowerCase();
-  const practicesParts: string[] = [];
-  const toolHintsParts: string[] = [];
-  const completionParts: string[] = [];
-
-  // Check core roles first
-  for (const practice of CORE_ROLES) {
-    if (practice.keywords.some(kw => haystack.includes(kw))) {
-      practicesParts.push(practice.practices);
-      toolHintsParts.push(practice.toolHints);
-      completionParts.push(practice.completionCriteria);
-    }
-  }
-
-  // Then platform roles
-  for (const practice of PLATFORM_ROLES) {
-    if (practice.keywords.some(kw => haystack.includes(kw))) {
-      practicesParts.push(practice.practices);
-      if (practice.toolHints) toolHintsParts.push(practice.toolHints);
-      if (practice.completionCriteria) completionParts.push(practice.completionCriteria);
-    }
-  }
-
-  if (practicesParts.length === 0) return null;
-
+  const matched = matchRolePractices(role, roleDescription);
+  if (matched.length === 0) return null;
   return {
-    practices: practicesParts.join("\n\n"),
-    toolHints: toolHintsParts.join("\n"),
-    completionCriteria: completionParts.join("\n"),
+    practices: matched.map((p) => p.practices).join("\n\n"),
+    toolHints: matched.map((p) => p.toolHints).filter(Boolean).join("\n"),
+    completionCriteria: matched.map((p) => p.completionCriteria).filter(Boolean).join("\n"),
   };
 }

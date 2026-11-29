@@ -9,6 +9,7 @@
 // launched them: each host supervises only its own.
 // ============================================================================
 
+import { isReviewerRole } from "../shared/roles.ts";
 import { fileURLToPath } from "node:url";
 import type { Subprocess } from "bun";
 
@@ -2295,13 +2296,13 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
         // When all reviewer/QA agents are approved/released/disconnected but some
         // non-reviewer agents are still at done_pending_review, there's nobody left
         // to approve them. Auto-approve to unblock session completion.
-        const reviewerSlots = slots.filter((s) => s.role && /qa|review|test|lead/i.test(s.role));
+        const reviewerSlots = slots.filter((s) => isReviewerRole(s.role));
         const allReviewersDone = reviewerSlots.length > 0 && reviewerSlots.every(
           (s) => (s as any).task_state === "approved" || (s as any).task_state === "released" || s.status === "disconnected"
         );
         if (allReviewersDone) {
           const orphaned = slots.filter(
-            (s) => (s as any).task_state === "done_pending_review" && !(s.role && /qa|review|test|lead/i.test(s.role))
+            (s) => (s as any).task_state === "done_pending_review" && !(isReviewerRole(s.role))
           );
           for (const slot of orphaned) {
             log(LOG_PREFIX, `Auto-approving orphaned ${slot.display_name ?? `slot ${slot.id}`} (all reviewers done, no one left to approve)`);
@@ -2317,7 +2318,7 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
         }
 
         // --- Auto-approve reviewers when all workers are approved ---
-        const workerSlots = slots.filter((s) => !(s.role && /qa|review|test|lead/i.test(s.role)) && (s as any).task_state !== "released");
+        const workerSlots = slots.filter((s) => !(isReviewerRole(s.role)) && (s as any).task_state !== "released");
         if (workerSlots.length > 0 && workerSlots.every((s) => (s as any).task_state === "approved")) {
           const activeReviewers = reviewerSlots.filter((s) => (s as any).task_state !== "approved" && (s as any).task_state !== "released");
           for (const rev of activeReviewers) {

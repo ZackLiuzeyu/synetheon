@@ -271,16 +271,20 @@ InputDecoration dec([String? hint]) => InputDecoration(hintText: hint == null ? 
 
 /// A text field with suggestions (the web form's `<datalist>`).
 class SuggestField extends StatefulWidget {
-  const SuggestField({super.key, required this.controller, required this.suggestions, this.hint, this.onChanged});
+  const SuggestField({super.key, required this.controller, required this.suggestions, this.hint, this.onChanged, this.labels = const {}});
   final TextEditingController controller;
   final List<String> suggestions;
   final String? hint;
   final ValueChanged<String>? onChanged;
+  /// Shown next to a suggestion in the list (e.g. a role's Chinese name)
+  final Map<String, String> labels;
 
   @override
   State<SuggestField> createState() => _SuggestFieldState();
 }
 
+/// A text field whose suggestions open in the app's dropdown panel (the same look as
+/// GlassDropdownButton), as wide as the field.
 class _SuggestFieldState extends State<SuggestField> {
   final _focus = FocusNode();
 
@@ -293,36 +297,125 @@ class _SuggestFieldState extends State<SuggestField> {
   @override
   Widget build(BuildContext context) {
     final onChanged = widget.onChanged;
-    return RawAutocomplete<String>(
-      textEditingController: widget.controller,
-      focusNode: _focus,
-      optionsBuilder: (v) {
-        final q = v.text.toLowerCase();
-        return widget.suggestions.where((s) => q.isEmpty || (s.toLowerCase().contains(q) && s.toLowerCase() != q));
-      },
-      fieldViewBuilder: (ctx, c, f, submit) => TextField(controller: c, focusNode: f, decoration: dec(widget.hint), onChanged: onChanged),
-      optionsViewBuilder: (ctx, onSelected, options) => Align(
-        alignment: Alignment.topLeft,
-        child: Material(
-          elevation: 4,
-          borderRadius: BorderRadius.circular(6),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220, maxWidth: 360),
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              children: [
-                for (final o in options)
-                  InkWell(
-                    onTap: () => onSelected(o),
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text(o)),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return LayoutBuilder(
+      builder: (context, box) => RawAutocomplete<String>(
+        textEditingController: widget.controller,
+        focusNode: _focus,
+        optionsBuilder: (v) {
+          final q = v.text.toLowerCase();
+          return widget.suggestions.where(
+            (s) => q.isEmpty || ((s.toLowerCase().contains(q) || (widget.labels[s] ?? '').contains(q)) && s.toLowerCase() != q),
+          );
+        },
+        fieldViewBuilder: (ctx, c, f, submit) => TextField(controller: c, focusNode: f, decoration: dec(widget.hint), onChanged: onChanged),
+        optionsViewBuilder: (ctx, onSelected, options) => Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                width: box.maxWidth.isFinite ? box.maxWidth : 360,
+                constraints: const BoxConstraints(maxHeight: 280),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.cardBackground(context, isDark: true) : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: isDark
+                      ? Border.all(color: AppColors.borderColor(context, isDark: true), width: 0.8)
+                      : Border.all(color: Colors.black.withValues(alpha: 0.1), width: 0.6),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.15), blurRadius: 14, offset: const Offset(0, 6))],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: [
+                      for (final o in options)
+                        GlassDropdownItemWidget<String>(
+                          item: GlassDropdownItem(value: o, label: widget.labels[o] != null ? '${widget.labels[o]}  ·  $o' : o),
+                          isSelected: o == widget.controller.text,
+                          isDark: isDark,
+                          isMobile: false,
+                          fontSize: 12,
+                          iconSize: 14,
+                          selectedColor: AppColors.primary(context),
+                          defaultTextColor: isDark ? Colors.white : Colors.black87,
+                          defaultIconColor: isDark ? Colors.white70 : Colors.black87,
+                          onTap: () => onSelected(o),
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
           ),
         ),
+        onSelected: (v) => onChanged?.call(v),
       ),
-      onSelected: (v) => onChanged?.call(v),
+    );
+  }
+}
+
+/// The role of an agent: one of the preset roles (each brings its own practices, completion
+/// criteria and reviewer status in the backend), or a custom one typed in.
+class RoleField extends StatefulWidget {
+  const RoleField({super.key, required this.controller, this.onChanged});
+  final TextEditingController controller;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<RoleField> createState() => _RoleFieldState();
+}
+
+class _RoleFieldState extends State<RoleField> {
+  static const _custom = '\u0000custom';
+  late bool _typing = widget.controller.text.trim().isNotEmpty && rolePresetOf(widget.controller.text) == null;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    if (_typing) {
+      return Row(
+        children: [
+          Expanded(
+            child: TextField(controller: c, autofocus: c.text.isEmpty, decoration: dec(tr('Custom role')), onChanged: widget.onChanged),
+          ),
+          IconButton(
+            tooltip: tr('Preset roles'),
+            icon: const Icon(Icons.list_rounded, size: 18),
+            onPressed: () => setState(() => _typing = false),
+          ),
+        ],
+      );
+    }
+    final preset = rolePresetOf(c.text);
+    final firstSoftware = rolePresets.firstWhere((p) => p.group == 'software').value;
+    return Tooltip(
+      message: preset == null ? '' : '${preset.value}\n${tr(preset.what)}${preset.reviewer ? tr(' · approves the others') : ''}',
+      child: boxed(
+        context,
+        Pick<String>(
+          value: preset?.value,
+          hint: tr('Role'),
+          dividerBefore: {firstSoftware, _custom},
+          buttonLabel: (v) => tr(rolePresetOf(v)?.label ?? v),
+          items: [
+            for (final p in rolePresets) (p.value, '${tr(p.label)}  ·  ${p.value}${p.reviewer ? tr('  (reviewer)') : ''}'),
+            (_custom, tr('Custom role…')),
+          ],
+          onChanged: (v) {
+            if (v == _custom) {
+              setState(() => _typing = true);
+              return;
+            }
+            c.text = v ?? '';
+            widget.onChanged?.call(c.text);
+            setState(() {});
+          },
+        ),
+      ),
     );
   }
 }
@@ -596,7 +689,7 @@ Future<void> roleDialog(BuildContext context, AppController app, String sid, Slo
     submitLabel: 'Assign role',
     body: (ctx, _) => Column(
       children: [
-        FieldRow('Role', SuggestField(controller: role, suggestions: roleSuggestions)),
+        FieldRow('Role', RoleField(controller: role)),
         FieldRow('Description', TextField(controller: desc, minLines: 3, maxLines: 6, decoration: dec())),
         Text(
           tr(
@@ -789,7 +882,7 @@ Future<void> addAgentDialog(BuildContext context, AppController app, String sid,
           ),
         ),
         FieldRow('Name', TextField(controller: name, autofocus: true, decoration: dec('e.g. Codex Reviewer'))),
-        FieldRow('Role', SuggestField(controller: role, suggestions: roleSuggestions, hint: 'e.g. Code Reviewer')),
+        FieldRow('Role', RoleField(controller: role)),
         FieldRow(
           'Role description',
           TextField(controller: desc, minLines: 2, maxLines: 4, decoration: dec('Expertise, platform, constraints (optional)')),
@@ -991,7 +1084,14 @@ class _TeamAgent {
   );
 }
 
+const _defaultPreset = 'Research + Analysis + Review';
 const _teamPresets = {
+  // The default: Codex researches, Gemini (high volume) analyses, Claude reviews both
+  _defaultPreset: [
+    ('codex', '调研', 'Literature Researcher'),
+    ('gemini', '分析', 'Bioinformatics Analyst'),
+    ('claude', '审核', 'Chief Editor (Reviewer)'),
+  ],
   'Worker + Reviewer': [('gemini', 'Antigravity Worker', 'Software Engineer'), ('claude', 'Claude Reviewer', 'Code Reviewer')],
   'Engineer + Reviewer + QA': [
     ('claude', 'Engineer', 'Software Engineer'),
@@ -1035,7 +1135,8 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
   final draftAgents = draft?['agents'] as List?;
   var agents = draftAgents != null && draftAgents.isNotEmpty
       ? [for (final a in draftAgents) _TeamAgent.fromDraft((a as Map).cast())]
-      : preset('Worker + Reviewer');
+      : preset(_defaultPreset);
+  var template = draft?['template'] as String? ?? (draftAgents != null && draftAgents.isNotEmpty ? '' : 'p:$_defaultPreset');
 
   Json collect() => {
     'dir': dir.text,
@@ -1048,6 +1149,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
     'wf_confine': wfConfine,
     'skills': skills.toList(),
     'agents': [for (final a in agents) a.toDraft()],
+    'template': template,
   };
   bool hasContent() =>
       dir.text.isNotEmpty ||
@@ -1178,7 +1280,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: SuggestField(controller: a.role, suggestions: roleSuggestions, hint: 'Role', onChanged: (_) => changed()),
+                  child: RoleField(controller: a.role, onChanged: (_) => update(changed)),
                 ),
                 IconButton(
                   tooltip: tr('Remove'),
@@ -1200,7 +1302,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                         ? (app.providerById(a.provider)?.models ?? const [])
                         : a.type == 'custom'
                         ? (app.cliById(a.cli)?.models ?? const [])
-                        : allModels,
+                        : (modelSuggestions[a.type] ?? allModels),
                     hint: a.type == 'api' || (a.type == 'claude' && a.provider.isNotEmpty)
                         ? (app.providerById(a.provider)?.defaultModel.isNotEmpty == true
                               ? app.providerById(a.provider)!.defaultModel
@@ -1295,13 +1397,23 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
             'Team goal / prompt',
             TextField(controller: goal, minLines: 3, maxLines: 8, decoration: dec(goalHint), onChanged: (_) => changed()),
           ),
-          sectionLabel(
-            ctx,
-            'Research templates',
-            trailing: [
-              for (final t in researchTemplates)
-                FilledButton.tonal(
-                  onPressed: () => update(() {
+          FieldRow(
+            'Team template',
+            boxed(
+              ctx,
+              Pick<String>(
+                value: template,
+                dividerBefore: {'r:0', 'p:${_teamPresets.keys.elementAt(1)}', ''},
+                items: [
+                  ('p:$_defaultPreset', tr(_defaultPreset)),
+                  for (final (i, t) in researchTemplates.indexed) ('r:$i', t.title),
+                  for (final p in _teamPresets.keys.skip(1)) ('p:$p', tr(p)),
+                  ('', tr('No template (set the agents yourself)')),
+                ],
+                onChanged: (v) => update(() {
+                  template = v ?? '';
+                  if (template.startsWith('r:')) {
+                    final t = researchTemplates[int.parse(template.substring(2))];
                     agents = [for (final a in t.agents) _TeamAgent(type: pick(a.type), name: a.name, role: a.role, task: a.task)];
                     plan.text = t.plan.join('\n');
                     skills
@@ -1310,26 +1422,18 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                     wfApproval = wfFeedback = wfHuman = wfConfine = true;
                     goalHint = t.goalHint;
                     if (name.text.trim().isEmpty) name.text = t.title;
-                    changed();
-                  }),
-                  child: Text(t.title),
-                ),
-            ],
+                  } else if (template.startsWith('p:')) {
+                    agents = preset(template.substring(2));
+                  }
+                  changed();
+                }),
+              ),
+            ),
+            hint: agents.isEmpty
+                ? null
+                : [for (final a in agents) '${agentShortName(a.type)} ${a.name.text.isEmpty ? tr(rolePresetOf(a.role.text)?.label ?? a.role.text) : a.name.text}'].join('  ·  '),
           ),
-          sectionLabel(
-            ctx,
-            'Agents',
-            trailing: [
-              for (final p in _teamPresets.keys)
-                OutlinedButton(
-                  onPressed: () => update(() {
-                    agents = preset(p);
-                    changed();
-                  }),
-                  child: Text(tr(p)),
-                ),
-            ],
-          ),
+          sectionLabel(ctx, 'Agents'),
           for (final a in agents) agentRow(a),
           Wrap(
             spacing: 8,

@@ -143,7 +143,8 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
     double? left;
     double? right;
     if (widget.matchButtonWidth) {
-      left = buttonPosition.dx;
+      // A menu wider than its button (long labels) must still stay on screen
+      left = buttonPosition.dx.clamp(12.0, math.max(12.0, overlaySize.width - menuWidth - 12.0));
     } else {
       final double buttonRight = buttonPosition.dx + buttonSize.width;
       final double calculatedRight = overlaySize.width - buttonRight;

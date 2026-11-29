@@ -395,24 +395,28 @@ Future<void> copyText(AppController app, String text) async {
 /// A dropdown field that keeps working when its value disappears from the options.
 /// Opens pncs_app's dropdown menu ([GlassDropdownButton]), never Flutter's DropdownButton.
 class Pick<T> extends StatelessWidget {
-  const Pick({super.key, required this.value, required this.items, required this.onChanged, this.dense = true, this.hint});
+  const Pick({super.key, required this.value, required this.items, required this.onChanged, this.dense = true, this.hint, this.dividerBefore = const {}, this.buttonLabel});
   final T? value;
   final List<(T, String)> items;
   final ValueChanged<T?>? onChanged;
   final bool dense;
   final String? hint;
+  /// Items that start a new group (a divider above them)
+  final Set<T> dividerBefore;
+  /// What the closed button shows for the selected item (default: its menu label)
+  final String Function(T value)? buttonLabel;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final current = items.where((i) => i.$1 == value).firstOrNull;
     final enabled = onChanged != null;
-    final text = current?.$2 ?? hint ?? '';
+    final text = current == null ? (hint ?? '') : (buttonLabel?.call(current.$1) ?? current.$2);
     return GlassDropdownButton<T>(
       enabled: enabled,
       matchButtonWidth: true,
       selectedValue: current?.$1,
-      items: [for (final i in items) GlassDropdownItem(value: i.$1, label: i.$2)],
+      items: [for (final i in items) GlassDropdownItem(value: i.$1, label: i.$2, dividerBefore: dividerBefore.contains(i.$1))],
       onSelected: (v) => onChanged?.call(v),
       customButton: Padding(
         padding: EdgeInsets.symmetric(vertical: dense ? 2 : 6),

@@ -8,6 +8,7 @@
 // records (messages, plan, knowledge, locks, guardrails) go to the broker.
 // ============================================================================
 
+import { isReviewerRole } from "../shared/roles.ts";
 import * as path from "node:path";
 import { aggregateReviews, decisionKey, REVIEW_CATEGORY } from "../shared/reviews.ts";
 import { listJournals } from "../shared/journals.ts";
@@ -1058,9 +1059,9 @@ export function awaitingHuman(session: Session | null, slots: Slot[]): boolean {
   if (live.every((s) => s.task_state === "approved")) return true;
 
   // When all workers are approved, and reviewers have finished reviewing, gate opens
-  const workers = live.filter((s) => !/qa|review|test|lead/i.test(s.role ?? ""));
+  const workers = live.filter((s) => !isReviewerRole(s.role));
   if (workers.length > 0 && workers.every((s) => s.task_state === "approved")) {
-    const reviewers = live.filter((s) => /qa|review|test|lead/i.test(s.role ?? ""));
+    const reviewers = live.filter((s) => isReviewerRole(s.role));
     return reviewers.every((s) => s.task_state === "approved" || s.task_state === "working" || s.task_state === "idle");
   }
   return false;

@@ -113,18 +113,48 @@ const effortOptions = {
   'api': ['minimal', 'low', 'medium', 'high'],
 };
 
-const roleSuggestions = [
-  'Software Engineer',
-  'Code Reviewer',
-  'QA Engineer',
-  'UI/UX Designer',
-  'Researcher',
-  'Writer',
-  'Editor',
-  'Tech Lead',
-  'Worker',
-  'Reviewer',
+/// A preset role: what the team protocol keys on (the English value, matched by the backend's
+/// role practices and reviewer check), and how it is shown.
+class RolePreset {
+  const RolePreset(this.value, this.label, this.what, {this.reviewer = false, this.group = 'research'});
+  final String value;
+  final String label;
+  /// What the role is told to do (backend/adapters/role-practices.ts)
+  final String what;
+  /// Reviewer-like: approved when it signals done, approves the others (backend/shared/roles.ts)
+  final bool reviewer;
+  final String group;
+}
+
+/// The original author's roles plus the research roles. Each carries its own practices and
+/// completion criteria in the backend, so pick one of these rather than inventing a name.
+const rolePresets = [
+  RolePreset('Lead Writer & Literature Researcher', '调研与主笔', 'Background research, literature and writing; reviewed by the editor'),
+  RolePreset('Literature Researcher', '文献调研', 'Systematic searches, verified references, evidence map and gaps'),
+  RolePreset('Lead Writer', '主笔', 'Writes the manuscript from verified results and references'),
+  RolePreset('Bioinformatics Analyst', '生信分析', 'Planned, reproducible analysis; every number traced to a script'),
+  RolePreset('Statistician', '统计分析', 'Statistics, tables and figures; effect sizes with 95% CI'),
+  RolePreset('Meta-analysis Statistician', 'Meta 分析', 'Data extraction, pooled effects, heterogeneity, bias'),
+  RolePreset('Chief Editor (Reviewer)', '主编·审核', 'Reviews everyone\'s work, gates each stage, approves', reviewer: true),
+  RolePreset('Methods Reviewer', '方法学审稿', 'Reporting checklists, bias, statistics review', reviewer: true),
+  RolePreset('Grant Reviewer', '评审专家', 'Reviews a proposal or grant as a panel member would', reviewer: true),
+  RolePreset('Software Engineer', '软件工程师', 'Implements with tests; needs reviewer and QA approval', group: 'software'),
+  RolePreset('Code Reviewer', '代码评审', 'Reviews code for correctness and security, approves', reviewer: true, group: 'software'),
+  RolePreset('QA Engineer', '测试', 'Tests on the real platform, reports and verifies bugs', reviewer: true, group: 'software'),
+  RolePreset('UI/UX Designer', '设计师', 'Specs and visual checks of the implementation', group: 'software'),
+  RolePreset('Tech Lead', '技术负责人', 'Splits the work, resolves conflicts, integration quality', reviewer: true, group: 'software'),
 ];
+
+RolePreset? rolePresetOf(String value) {
+  final v = value.trim().toLowerCase();
+  for (final p in rolePresets) {
+    if (p.value.toLowerCase() == v) return p;
+  }
+  return null;
+}
+
+/// Role names for free-text suggestions
+final roleSuggestions = [for (final p in rolePresets) p.value];
 
 const agentTypes = ['claude', 'codex', 'gemini', 'custom', 'api'];
 
@@ -137,3 +167,13 @@ String agentTypeName(String t) => switch (t) {
 
 /// Agents that run unattended (no step approvals): Antigravity and other CLIs
 bool unattendedType(String t) => t == 'gemini' || t == 'custom';
+
+/// The vendor name of an agent type, for one-line team summaries ("Codex 调研 · Gemini 分析")
+String agentShortName(String t) => switch (t) {
+  'claude' => 'Claude',
+  'codex' => 'Codex',
+  'gemini' => 'Gemini',
+  'custom' => 'CLI',
+  'api' => 'API',
+  _ => t,
+};
