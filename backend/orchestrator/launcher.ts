@@ -45,24 +45,43 @@ const CLAUDE_MAX_TURNS = 200;
  * and spawned child processes can find claude, codex, gemini, bun, etc.
  */
 function enrichedPath(): string {
-  const home = process.env.HOME ?? "";
-  const extra = [
-    path.join(home, ".bun", "bin"),
-    path.join(home, ".local", "bin"),
-    path.join(home, ".nvm", "versions", "node", "current", "bin"),   // nvm
-    "/usr/local/bin",
-    "/opt/homebrew/bin",                                              // Apple Silicon brew
-    "/opt/homebrew/sbin",
-    path.join(home, ".cargo", "bin"),                                 // rustup
-    path.join(home, ".volta", "bin"),                                 // volta
-    path.join(home, "bin"),
-  ];
-  const current = process.env.PATH ?? "";
-  const dirs = new Set(current.split(":"));
-  for (const d of extra) {
-    if (!dirs.has(d)) dirs.add(d);
+  const home = process.env.HOME ?? process.env.USERPROFILE ?? "";
+  const win = process.platform === "win32";
+  const extra = win
+    ? [
+        path.join(home, ".bun", "bin"),
+        path.join(home, ".local", "bin"),
+        process.env.APPDATA ? path.join(process.env.APPDATA, "npm") : "",                   // npm -g
+        process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "pnpm") : "",
+        process.env.ProgramFiles ? path.join(process.env.ProgramFiles, "nodejs") : "",
+        path.join(home, ".cargo", "bin"),
+        path.join(home, ".volta", "bin"),
+      ].filter(Boolean)
+    : [
+        path.join(home, ".bun", "bin"),
+        path.join(home, ".local", "bin"),
+        path.join(home, ".nvm", "versions", "node", "current", "bin"),   // nvm
+        path.join(home, ".npm-global", "bin"),
+        "/usr/local/bin",
+        "/opt/homebrew/bin",                                              // Apple Silicon brew
+        "/opt/homebrew/sbin",
+        path.join(home, ".cargo", "bin"),                                 // rustup
+        path.join(home, ".volta", "bin"),                                 // volta
+        path.join(home, "bin"),
+      ];
+  const current = process.env.PATH ?? process.env.Path ?? "";
+  const dirs = new Set(current.split(path.delimiter).filter(Boolean));
+  for (const d of extra) dirs.add(d);
+  return [...dirs].join(path.delimiter);
+}
+
+/** Absolute path of a command on ENRICHED_PATH (Windows: also finds .cmd/.exe shims), or null. */
+export function whichCommand(name: string): string | null {
+  try {
+    return Bun.which(name, { PATH: ENRICHED_PATH }) ?? null;
+  } catch {
+    return null;
   }
-  return [...dirs].join(":");
 }
 
 /** Cached enriched PATH — computed once per process. */
@@ -124,9 +143,8 @@ export async function detectAgent(type: AgentType): Promise<AgentDetection> {
   // Gemini worker is upgraded to Antigravity CLI (agy)
   if (type === "gemini") {
     const agyCmd = (process.env.MULTIAGENTS_ANTIGRAVITY_PATH || AGENT_COMMANDS.gemini || "agy").trim();
-    const which = Bun.spawnSync(["which", agyCmd.split(/\s+/)[0]!], { env: spawnEnv });
-    const binPath = new TextDecoder().decode(which.stdout).trim();
-    if (which.exitCode === 0 && binPath) {
+    const binPath = whichCommand(agyCmd.split(/\s+/)[0]!);
+    if (binPath) {
       let version: string | undefined;
       try {
         const proc = Bun.spawnSync([binPath, "--version"], { env: spawnEnv });
@@ -151,10 +169,9 @@ export async function detectAgent(type: AgentType): Promise<AgentDetection> {
   // An override is what gets launched, so it is what has to exist
   const overrideVar = COMMAND_OVERRIDES[type];
   const override = overrideVar ? process.env[overrideVar]?.trim() : undefined;
-  const which = Bun.spawnSync(["which", override ? override.split(/\s+/)[0]! : cmd], { env: spawnEnv });
-  const binPath = new TextDecoder().decode(which.stdout).trim();
+  const binPath = whichCommand(override ? override.split(/\s+/)[0]! : cmd);
 
-  if (which.exitCode !== 0 || !binPath) {
+  if (!binPath) {
     return { available: false };
   }
   if (override) return { available: true, version: `${overrideVar}=${override}`, path: binPath };

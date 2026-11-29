@@ -1,0 +1,107 @@
+# Windows and Linux desktop builds (macOS is built, signed and notarized locally: ./release).
+# Each job: backend tests, Flutter analyze/test, package with the bundled bun backend, then a
+# smoke test that launches the packaged app and waits for its backend on :7900.
+name: desktop
+
+on:
+  push:
+    branches: [main, "troika-*"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: "3.47.1"
+  BUN_VERSION: "1.4.3"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev xvfb rsync
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          bun install --frozen-lockfile
+          HOME=$(mktemp -d) bun test
+      - name: Flutter analyze and test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Package
+        run: BUN="$(command -v bun)" bash scripts/build_linux.sh
+      - name: Smoke test (launch app, wait for its backend)
+        run: |
+          cd dist/troika-linux-x64
+          export HOME=$(mktemp -d)
+          xvfb-run -a ./troika > "$RUNNER_TEMP/app.log" 2>&1 &
+          ok=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:7900/api/broker >/dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/app.log" | tail -40
+          [ "$ok" = 1 ] || { echo "backend did not come up"; exit 1; }
+          curl -fsS http://127.0.0.1:7900/api/broker; echo
+          curl -fsS http://127.0.0.1:7900/ | head -c 300; echo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: troika-linux-x64
+          path: dist/troika-linux-x64.tar.gz
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Backend install
+        working-directory: backend
+        run: bun install --frozen-lockfile
+      - name: Flutter analyze and test
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Package
+        shell: pwsh
+        run: |
+          $env:BUN = (Get-Command bun).Source
+          ./scripts/build_windows.ps1
+      - name: Smoke test (launch app, wait for its backend)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/troika-windows-x64/troika.exe
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/api/broker -TimeoutSec 2 | Out-Null; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          if (-not $ok) { Write-Host "backend did not come up"; exit 1 }
+          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/api/broker).Content
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: troika-windows-x64
+          path: dist/troika-windows-x64.zip

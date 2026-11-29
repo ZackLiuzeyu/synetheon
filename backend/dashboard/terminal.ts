@@ -56,6 +56,12 @@ export function termOpen(ws: TermSocket): void {
   // Inherited from Terminal.app it would make macOS's zshrc save and "restore" Terminal sessions
   for (const k of ["TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "SHELL_SESSION_HISTORY"]) delete env[k];
   env.TERM_PROGRAM = "Troika";
+  if (process.platform === "win32") {
+    // Bun's pseudo-terminal is POSIX-only
+    ws.send(JSON.stringify({ t: "exit", code: -1, error: "The built-in terminal is not available on Windows yet." }));
+    ws.close(1011, "unsupported");
+    return;
+  }
   try {
     d.proc = Bun.spawn(shell(), {
       cwd: d.cwd,

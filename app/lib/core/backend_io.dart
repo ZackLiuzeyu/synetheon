@@ -42,8 +42,9 @@ class LocalBackendImpl implements LocalBackend {
 
   static bool _isBackend(String dir) => File('$dir/dashboard/server.ts').existsSync();
 
-  /// Bundled copy (Contents/Resources/backend), then any `backend/` next to an
-  /// ancestor of the executable (a dev build inside this repository).
+  /// Bundled copy (macOS: Contents/Resources/backend; Windows/Linux: `backend/` next to
+  /// the executable), then any `backend/` next to an ancestor of the executable (a dev
+  /// build inside this repository).
   String? _findBackend(String override) {
     if (override.isNotEmpty) return _isBackend(override) ? override : null;
     final exe = File(Platform.resolvedExecutable).parent;
@@ -73,13 +74,17 @@ class LocalBackendImpl implements LocalBackend {
     return ['$home/.bun/bin', '$home/.local/bin', '$home/.npm-global/bin', '/opt/homebrew/bin', '/usr/local/bin', fallback].join(':');
   }
 
+  static String get _sep => Platform.isWindows ? ';' : ':';
+
   String? _findBun(String path) {
     final exe = File(Platform.resolvedExecutable).parent;
-    final home = Platform.environment['HOME'] ?? '';
+    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
+    final ext = Platform.isWindows ? '.exe' : '';
     final candidates = [
       '${exe.parent.path}/Resources/bun/bun',
-      for (final p in path.split(Platform.isWindows ? ';' : ':')) '$p/bun${Platform.isWindows ? '.exe' : ''}',
-      '$home/.bun/bin/bun',
+      '${exe.path}/bun/bun$ext',
+      for (final p in path.split(_sep)) '$p/bun$ext',
+      '$home/.bun/bin/bun$ext',
       '$home/.local/share/multiagents/bin/bun',
       '/opt/homebrew/bin/bun',
       '/usr/local/bin/bun',
@@ -138,8 +143,11 @@ class LocalBackendImpl implements LocalBackend {
       return;
     }
 
-    final env = Map<String, String>.from(Platform.environment)
-      ..['PATH'] = '${File(bun).parent.path}:$path'
+    final env = Map<String, String>.from(Platform.environment);
+    // Windows names it "Path"; the copy is case-sensitive, so drop it before setting PATH
+    if (Platform.isWindows) env.removeWhere((k, _) => k.toUpperCase() == 'PATH');
+    env
+      ..['PATH'] = '${File(bun).parent.path}$_sep$path'
       ..['MULTIAGENTS_NO_OPEN'] = '1'
       ..['MULTIAGENTS_WEB_PORT'] = '${o.port}'
       ..['MULTIAGENTS_WEB_HOST'] = o.lan ? '0.0.0.0' : '127.0.0.1'
