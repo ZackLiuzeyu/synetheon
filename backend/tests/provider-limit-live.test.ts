@@ -46,6 +46,7 @@ beforeAll(async () => {
       MULTIAGENTS_NO_DASHBOARD: "1",
       MULTIAGENTS_CODEX_COMMAND: `bun ${FAKE_CODEX}`,
       MULTIAGENTS_CLAUDE_COMMAND: `bun ${FAKE_CLAUDE}`,
+      MULTIAGENTS_STUCK_TOOL_MS: "3000",
     },
     stdout: "ignore",
     stderr: "ignore",
@@ -126,3 +127,22 @@ test("a message to a fully paused team is held for every agent, not refused", as
   expect(held.length).toBe(2);
   expect(held.every((m: any) => m.held === 1 || m.held === true)).toBe(true);
 }, 60_000);
+
+test("an agent stuck in one tool call is interrupted and told why, so it can change course itself", async () => {
+  const r = await api("team/create", {
+    project_dir: path.join(tmpDir, "proj"), session_name: "Stuck", workflow: { confine: false },
+    agents: [{ agent_type: "codex", name: "Runner", role: "Bioinformatics Analyst", initial_task: "Run the job. SCENARIO:slow:600000" }],
+  });
+  const sid = r.result.data.session_id;
+  const told = await waitFor(async () => {
+    const log = await broker("/message-log", { session_id: sid, limit: 50 });
+    return log.find((m: any) => m.from_id === "orchestrator" && /without returning and your turn was interrupted/.test(m.text));
+  }, 90_000);
+  expect(told.text).toContain("tools/lab-wait.sh");
+  // The timeline is written in batches: wait for the entry
+  const entry = await waitFor(async () => {
+    const items = ((await (await fetch(`${DASHBOARD_URL}/api/activity?session_id=${encodeURIComponent(sid)}&limit=500`)).json()) as any).result;
+    return items.find((i: any) => /Interrupted: a tool call ran/.test(i.title));
+  }, 10_000);
+  expect(entry.detail).toContain("sleep");
+}, 120_000);

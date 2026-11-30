@@ -15,6 +15,7 @@ import {
   deadSlotVerdict,
   type DeadSlotInput,
   agentsStillWorkingVerdict,
+  stuckToolVerdict,
 } from "../orchestrator/supervision.ts";
 import type { DriverSlot } from "../orchestrator/delivery.ts";
 
@@ -202,5 +203,15 @@ describe("agentsStillWorkingVerdict (session auto-end guard)", () => {
     expect(agentsStillWorkingVerdict(slots, (id) => id === 3, zero)).toBe(false);
     const offline = [{ id: 4, status: "disconnected", task_state: "approved" }];
     expect(agentsStillWorkingVerdict(offline, none, () => 5)).toBe(false);
+  });
+});
+
+describe("stuckToolVerdict (a tool call that never returns)", () => {
+  const t0 = 1_000_000;
+  test("one tool call past the limit is stuck; shorter, idle or awaiting a person's approval is not", () => {
+    expect(stuckToolVerdict({ tool: "$ ssh lab …", since: t0 }, t0 + 21 * 60_000, false, 20 * 60_000)).toBe(true);
+    expect(stuckToolVerdict({ tool: "$ ssh lab …", since: t0 }, t0 + 5 * 60_000, false, 20 * 60_000)).toBe(false);
+    expect(stuckToolVerdict(null, t0 + 99 * 60_000)).toBe(false);
+    expect(stuckToolVerdict({ tool: "Write a.md", since: t0 }, t0 + 99 * 60_000, true, 20 * 60_000)).toBe(false);
   });
 });

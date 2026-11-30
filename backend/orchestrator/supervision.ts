@@ -211,3 +211,15 @@ export function agentsStillWorkingVerdict(
   return slots.some((s) => s.task_state !== "released" &&
     (turnRunning(s.id) || (s.status === "connected" && unread(s.id) > 0)));
 }
+
+
+/** A single tool call running longer than this is treated as hung (env MULTIAGENTS_STUCK_TOOL_MS). */
+export const STUCK_TOOL_MS = Number(process.env.MULTIAGENTS_STUCK_TOOL_MS) > 0 ? Number(process.env.MULTIAGENTS_STUCK_TOOL_MS) : 20 * 60_000;
+
+/**
+ * Is the agent stuck in one tool call? (Seen live: an ssh that never returned held an agent for
+ * 12 minutes while its job had long finished.) Not while a person is answering an approval.
+ */
+export function stuckToolVerdict(running: { tool: string; since: number } | null, now: number, awaitingApproval = false, limitMs = STUCK_TOOL_MS): boolean {
+  return !!running && !awaitingApproval && now - running.since >= limitMs;
+}

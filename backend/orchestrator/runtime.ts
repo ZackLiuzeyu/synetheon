@@ -42,7 +42,7 @@ import { checkGuardrails, enforceGuardrails } from "./guardrails.ts";
 import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
 import { providerLimitOf, limitResumeAt, type ProviderLimit } from "./provider-limits.ts";
-import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, type UsageLimits } from "./supervision.ts";
+import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, stuckToolVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
 import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool } from "./activity.ts";
 
@@ -242,13 +242,41 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
   const alwaysAllowed = new Set<string>();
   const live = new LiveTracker(sessionId, slotId, brokerClient, () =>
     state.driver.alive && (state.kind === "claude" ? state.driver.busy : state.driver.activeTurnId !== null));
+  // A tool call that never returns (a hung ssh, a command waiting for input) stops the turn for
+  // good: interrupt it and tell the agent, so it can change how it runs the command and go on.
+  let pendingApprovals = 0;
+  let stuckHandled: number | null = null;
+  const stuckTimer = setInterval(() => {
+    const running = live.runningTool();
+    if (!stuckToolVerdict(running, Date.now(), pendingApprovals > 0) || stuckHandled === running!.since) return;
+    stuckHandled = running!.since;
+    const mins = Math.round((Date.now() - running!.since) / 60_000);
+    log(LOG_PREFIX, `Slot ${slotId}: one tool call for ${mins} min (${running!.tool}) — interrupting the turn`);
+    recorder.push({ kind: "error", title: `Interrupted: a tool call ran ${mins} min without returning`, detail: running!.tool });
+    void (async () => {
+      try {
+        if (state.kind === "claude") await state.driver.interrupt();
+        else await state.driver.interrupt(state.threadId ?? state.driver.threadId ?? "");
+      } catch { /* best effort */ }
+      const text = `[Orchestrator] Your command ran ${mins} minutes without returning and your turn was interrupted: ${running!.tool.slice(0, 300)}\n` +
+        "Check whether it is still running or finished (look at its output files or log) before repeating it. If it is a long job, run it in the background " +
+        "(nohup … > logs/x.log 2>&1 &) and wait with a command that returns (e.g. tools/lab-wait.sh logs/x.log on a server); if it hung (network, a prompt waiting for input), fix the cause rather than retrying the same way.";
+      await brokerClient.sendMessage({ from_id: "orchestrator", to_slot_id: slotId, text, msg_type: "system", session_id: sessionId }).catch(() => {});
+      pendingEvents.push({ type: "agent_error", severity: "warning", slotId, sessionId, message: `Slot ${slotId}: tool call hung ${mins} min, turn interrupted` });
+    })();
+  }, 60_000);
   state.driver.onExit((code) => {
+    clearInterval(stuckTimer);
     live.dispose();
     recorder.push({ kind: "status", title: `Agent process exited (code ${code})` });
     void recorder.flush();
   });
 
   const ask = async (tool: string, title: string, input: unknown) => {
+    pendingApprovals++;
+    try { return await askInner(tool, title, input); } finally { pendingApprovals--; }
+  };
+  const askInner = async (tool: string, title: string, input: unknown) => {
     recorder.push({ kind: "approval", title: `Waiting for approval · ${title}`, data: { tool, input } });
     await recorder.flush();
     const outcome = await awaitApproval(brokerClient, { sessionId, slotId, tool, title, input }, stillWanted);

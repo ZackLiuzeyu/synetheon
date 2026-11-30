@@ -151,6 +151,7 @@ export class LiveTracker {
 
   setBusy(busy: boolean): void {
     if (busy === this.live.busy) return;
+    this.toolSince = null;
     this.live = busy
       ? { busy: true, phase: "waiting", text: "", tool: null, since: Date.now(), updatedAt: Date.now() }
       : { busy: false, phase: "idle", text: "", tool: null, since: null, updatedAt: Date.now() };
@@ -165,8 +166,18 @@ export class LiveTracker {
     void this.publish();
   }
 
+  /** When the tool now running started (a hung command is noticed from this) */
+  private toolSince: number | null = null;
+
+  /** The tool call running right now and since when, or null. */
+  runningTool(): { tool: string; since: number } | null {
+    return this.live.busy && this.live.phase === "tool" && this.toolSince !== null ? { tool: this.live.tool ?? "tool", since: this.toolSince } : null;
+  }
+
   private phase(phase: LiveActivity["phase"], text: string, tool: string | null = null): void {
     if (!this.live.busy) { this.live.busy = true; this.live.since = Date.now(); }
+    if (phase === "tool" && (this.live.phase !== "tool" || this.live.tool !== tool)) this.toolSince = Date.now();
+    if (phase !== "tool") this.toolSince = null;
     this.live.phase = phase;
     this.live.text = text.slice(-TEXT_KEEP);
     this.live.tool = tool;
