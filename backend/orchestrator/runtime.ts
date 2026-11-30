@@ -41,7 +41,7 @@ import { getTeamStatus, formatTeamStatusForDisplay } from "./progress.ts";
 import { checkGuardrails, enforceGuardrails } from "./guardrails.ts";
 import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
-import { providerLimitOf, limitResumeAt, resetFromWindows, type ProviderLimit } from "./provider-limits.ts";
+import { providerLimitOf, limitResumeAt, resetFromWindows, planWarnings, type ProviderLimit } from "./provider-limits.ts";
 import { getPlanUsage } from "./plan-usage.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, stuckToolVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
@@ -2110,6 +2110,35 @@ async function onProviderLimit(sessionId: string, slotId: number, limit: Provide
   }
 }
 
+/** Plan windows already warned about (provider:window:reset) */
+const planWarned = new Set<string>();
+
+/**
+ * Warn a team before a plan runs out (seen live: the reviewer's weekly window at 89 % with two
+ * days to its reset). Once per window and reset period, to the person and the team.
+ */
+async function warnLowPlans(brokerClient: BrokerClient): Promise<void> {
+  const sessions = (await brokerClient.listSessions().catch(() => [])).filter((s) => s.status === "active" && activeProcesses.has(s.id));
+  if (!sessions.length) return;
+  const usages = await getPlanUsage({}).catch(() => []);
+  for (const session of sessions) {
+    const slots = (await brokerClient.listSlots(session.id).catch(() => [])).filter((s) => s.task_state !== "released");
+    const providers = new Set(slots.map((s) => s.agent_type).filter((t) => t === "claude" || t === "codex" || t === "gemini"));
+    for (const w of planWarnings(usages, providers, planWarned)) {
+      planWarned.add(w.key);
+      const names = slots.filter((s) => s.agent_type === w.provider).map((s) => s.display_name ?? `slot ${s.id}`).join(", ");
+      const when = w.resetsAt ? new Date(w.resetsAt) : null;
+      const reset = when ? ` (resets ${when.getMonth() + 1}/${when.getDate()} ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")})` : "";
+      const vendor = w.provider === "codex" ? "Codex" : w.provider === "gemini" ? "Gemini (Antigravity)" : "Claude";
+      const text = `Plan warning: ${vendor} ${w.label} is at ${Math.round(w.usedPercent)} %${reset}. ${names} will be paused when it runs out. ` +
+        "Spend what is left on the work only they can do (review, independent checks) and move drafting and routine runs to teammates.";
+      log(LOG_PREFIX, `${session.id}: ${text}`);
+      await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: session.id }).catch(() => {});
+      await broadcastToTeam(session.id, text, brokerClient).catch(() => {});
+    }
+  }
+}
+
 /** Resume agents whose provider limit has reset (also ones paused before a restart: the snapshot keeps the time). */
 async function resumeLimitedAgents(brokerClient: BrokerClient): Promise<void> {
   const now = Date.now();
@@ -2138,6 +2167,8 @@ export function startBackgroundLoops(brokerClient: BrokerClient): void {
 
   // Agents paused because the person's plan ran out come back when it resets
   setInterval(() => { resumeLimitedAgents(brokerClient).catch(() => {}); }, 60_000);
+  // …and the team hears before a plan runs out
+  setInterval(() => { warnLowPlans(brokerClient).catch(() => {}); }, 10 * 60_000);
 
   // Guardrail check loop
   guardrailTimer = setInterval(async () => {

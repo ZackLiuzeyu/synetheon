@@ -99,3 +99,28 @@ export function resetFromWindows(windows: Array<{ usedPercent: number | null; re
   const exhausted = windows.filter((w) => (w.usedPercent ?? 0) >= 99 && w.resetsAt !== null && w.resetsAt > now);
   return exhausted.length ? Math.max(...exhausted.map((w) => w.resetsAt!)) : null;
 }
+
+/** A plan window at or above this share warns the team before the limit stops an agent. */
+export const PLAN_WARN_PERCENT = 90;
+
+/**
+ * Windows about to run out, worth one warning each (per reset period): the agent can save what
+ * is left for its most important work and the reviewer can move other work to teammates.
+ */
+export function planWarnings(
+  usages: Array<{ provider: string; windows: Array<{ id: string; label: string; usedPercent: number | null; resetsAt: number | null }> }>,
+  providersInTeam: Set<string>,
+  alreadyWarned: Set<string>,
+): Array<{ key: string; provider: string; label: string; usedPercent: number; resetsAt: number | null }> {
+  const out = [];
+  for (const u of usages) {
+    if (!providersInTeam.has(u.provider)) continue;
+    for (const w of u.windows) {
+      if ((w.usedPercent ?? 0) < PLAN_WARN_PERCENT || (w.usedPercent ?? 0) >= 100) continue;   // 100 %: the limit handler takes over
+      const key = `${u.provider}:${w.id}:${w.resetsAt ?? ""}`;
+      if (alreadyWarned.has(key)) continue;
+      out.push({ key, provider: u.provider, label: w.label, usedPercent: w.usedPercent!, resetsAt: w.resetsAt });
+    }
+  }
+  return out;
+}

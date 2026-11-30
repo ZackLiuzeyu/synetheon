@@ -48,3 +48,17 @@ describe("reset time from the plan windows", () => {
     expect(resetFromWindows([{ usedPercent: 100, resetsAt: null }], t)).toBeNull();
   });
 });
+
+describe("warning before a plan runs out", () => {
+  const { planWarnings } = require("../orchestrator/provider-limits.ts");
+  const usages = [
+    { provider: "claude", windows: [{ id: "seven_day", label: "Weekly · all models", usedPercent: 92, resetsAt: 5 }, { id: "five_hour", label: "5-hour window", usedPercent: 85, resetsAt: 6 }] },
+    { provider: "codex", windows: [{ id: "codex:primary", label: "5-hour window", usedPercent: 100, resetsAt: 7 }] },
+    { provider: "gemini", windows: [{ id: "g", label: "Weekly", usedPercent: 95, resetsAt: 8 }] },
+  ];
+  test("only windows ≥ 90 % and < 100 %, of CLIs the team uses, once per reset period", () => {
+    const w = planWarnings(usages, new Set(["claude", "codex"]), new Set());
+    expect(w.map((x: any) => x.key)).toEqual(["claude:seven_day:5"]);
+    expect(planWarnings(usages, new Set(["claude"]), new Set(["claude:seven_day:5"]))).toEqual([]);
+  });
+});
