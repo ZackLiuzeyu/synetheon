@@ -6,18 +6,13 @@ Examples below are paraphrased patterns, not text from the source manuscript.
 
 ## 1. What the supervisor changes — apply these before anyone sees a draft
 
-### 1.1 Abstract: a single paragraph telling one story
-- The structured abstract (Background / Methods / Results / Conclusions, packed with numbers) was replaced by **one unstructured paragraph of about 200 words**, keeping the Keywords line.
-- The paragraph moves like this:
-  1. clinical problem and why it matters,
-  2. what is known ("While X dominates…"),
-  3. the gap ("it remains unclear whether…"),
-  4. "Here, we integrated …" (data and approach in one sentence),
-  5. key findings as 3–4 sentences of mechanism-level claims,
-  6. "Together, our findings define … and nominate … as …".
-- Numbers in the abstract: almost none. Keep at most the one figure that carries the claim. Statistics belong in Results.
-- Keep caveats honest but brief ("despite variability in an independent cohort"). Never hide a failed replication; compress it to a clause.
-- Keywords: 6, separated by semicolons, mixing disease, cell type, mechanism, key gene and method.
+### 1.1 Abstract: structured, as in the reference manuscript
+- The format reference is the person's latest manuscript (Manuscript--Hua20261129.docx, Nov 2026). Its abstract is **structured**: "Abstract" as a heading, then four paragraphs that start with a bold label — **Background:**, **Methods:**, **Results:**, **Conclusions:** — and the **Keywords:** line. (An earlier draft had one unstructured paragraph; the latest manuscript replaced it, so follow the structured form unless the person or the target journal says otherwise.)
+- Background: the clinical problem, what is known ("While X dominates…"), the gap ("it remains unclear whether…").
+- Methods: one or two sentences naming the data and the approach.
+- Results: the key findings as mechanism-level claims, with only the numbers that carry them.
+- Conclusions: only what the results support, with the main caveat honestly compressed to a clause.
+- Keywords: about 6, separated by semicolons, mixing disease, cell type, mechanism, key gene (italic) and method.
 
 ### 1.2 Stronger framing at the top, careful claims in Results
 - The Background and Introduction use stronger verbs where the literature supports them: "is associated with" → "strongly predicts", "is a well-characterised feature of" → "dominates", "carries" → "harbors".
@@ -69,7 +64,8 @@ The single most frequent edit (hundreds of instances):
 - **AUC = 1 or perfect separation is a red flag**. The supervisor asked *"does AUC = 1 mean overfitting?"*. Before reporting it, check for leakage (features selected on the same samples, duplicated patients, batch confounded with class) and small-n optimism. Report cross-validated or external performance, or explain explicitly why it is not overfitting.
 
 ### 1.7 Front matter and declarations
-- Authors: no equal-contribution daggers unless agreed. Corresponding authors without an asterisk in the byline. Superscript numbers for affiliations.
+- Title page, as in the reference manuscript (about two pages, its own section; the abstract starts on a new page), blocks in this order with a blank line between them: **Title:** <title> · **Authors:** names with superscript affiliation numbers (^1†^ for equal contribution) · **Addresses:** one line per affiliation, starting with the superscript number · "† X and Y contributed equally to this work and share first authorship." · **Correspondence:** each corresponding author's name in bold, then department, address and E-mail (and telephone / fax when given) · then the declarations below, each a bold label on its own line followed by its text.
+- Corresponding authors without an asterisk in the byline. Superscript numbers for affiliations.
 - Affiliation format: `School of …, University, City, Province, Country.` (no postcode, no "Province").
 - Correspondence block: full name, department, university, city + postcode, province, country, then `E-mail: …`. One block per corresponding author.
 - Declarations order: Supplementary Information; Acknowledgments; Ethics approval; Author contributions (CRediT terms, e.g. "Conceptualization, Data curation, Formal analysis, … Writing – original draft"); **Funding** (programme name and grant number in parentheses for every grant); Data availability statement; Conflict of interest statement.
@@ -125,11 +121,12 @@ Tables (or in the text where first cited)
 | Paper, margins | A4 (21.0 × 29.7 cm); top/bottom 2.54 cm, left/right 3.17 cm; page number in the footer |
 | Line numbers | Continuous, every line |
 | Body text | Times New Roman 10 pt, justified, line spacing 1.5, first-line indent 0.71 cm (≈ 2 characters), no space between paragraphs |
-| Title | Times New Roman, bold, left-aligned, 10 pt after |
+| Title | "Title:" in bold, then the title in regular weight; left-aligned, 10 pt after |
+| Title page | Its own section (the abstract starts on a new page); blocks separated by a blank line; labels bold |
 | Heading 1 (1. Introduction) | Bold, left, 8 pt before / 5 pt after, keep with next |
 | Heading 2 (2.1 …) | Bold, left, 5 pt before / 5 pt after |
-| "Abstract", "Keywords" labels | Bold, 5 pt after |
-| Figure / table captions | Justified, line spacing 1.15, 5 pt after; "Fig. 1" / "Table 1" bold, the rest regular |
+| Abstract | "Abstract" as a Heading 1; Background / Methods / Results / Conclusions / Keywords paragraphs with a bold label, no indent, 5 pt after |
+| Figure legends | Under "Figure legends": the assembled figure centred, then its legend — justified, line spacing 1.15, 5 pt after; only "Fig. 1" / "Table 1" bold, the rest regular |
 | Tables | 8.5 pt, centred, three-line |
 | References | EndNote, numbered, single-spaced, hanging indent 1.27 cm |
 | Figures in the text | Full text width (14.7–15.2 cm), exported at ≥ 300 dpi (the source mixed 96, 220 and 300 dpi images — export everything at 300 dpi or more) |
@@ -137,9 +134,9 @@ Tables (or in the text where first cited)
 Reference format, the EndNote style used (it is the BMC style):
 
 ```
-1. Anders H-J, Saxena R, Zhao M-H, Parodis I, Salmon JE, Mohan C: Lupus nephritis. Nat Rev Dis Primers 2020, 6(1):7.
+1.Anders H-J, Saxena R, Zhao M-H, Parodis I, Salmon JE, Mohan C: **Lupus nephritis**. *Nat Rev Dis Primers* 2020, **6**(1):7.
 ```
-List the authors up to 10, then "et al". Separate the authors from the title with a colon. The journal abbreviation comes without dots, then Year, Volume(Issue):pages.
+List the authors up to 10, then "et al". Separate the authors from the title with a colon. The article title is bold, the journal abbreviation italic and without dots, then Year, the volume in bold, (Issue):pages. In Markdown write `1. Author: **Title**. *J Abbrev* Year, **6**(1):7.`; md2docx prints EndNote's "1.Author" numbering.
 
 Two files apply this layout:
 - `templates/house-style.docx`, the empty template.

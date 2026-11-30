@@ -31,8 +31,12 @@ rebuild every number and figure from raw downloads, not a sequence of interactiv
 6. **Never fabricate or "tidy" results.** Do not drop samples, change thresholds or switch
    methods to reach significance. Every change goes in `analysis/CHANGELOG.md` with its reason,
    and the person is told when it changes a conclusion.
-7. **Figures follow the journal** (`references/figures.md`, `journal_guide`). Use the theme
-   templates and export vector PDF plus TIFF/PNG at ≥ 300 dpi (600 dpi for line art), at final size.
+7. **Figures follow the person's rules, then the journal** (`references/figures.md`, `journal_guide`):
+   English only, Arial or Helvetica, each panel one bold black title and no subtitle, 5–9 panels
+   per figure (ideally 6–7). Save every panel separately with `save_panel()` (theme_pub.R /
+   pubfig.py — it refuses Chinese text, subtitles and panel letters) at final size, 600 dpi. The
+   reviewer assembles each figure with `templates/assemble_figure.R` once all its panels are
+   final; it adds the aligned bold A, B, C… labels. Analysts do not assemble figures.
 
 ## Workflow
 

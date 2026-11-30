@@ -32,6 +32,7 @@ class _ShellState extends State<Shell> {
   final _explorerKey = GlobalKey<ExplorerState>();
   double _leftW = 270, _rightW = 400;
   bool _leftOpen = true, _rightOpen = true;
+  String? _lastDiff;
   String _rightTab = 'preview';
   bool _sessionsOpen = true;
 
@@ -62,7 +63,13 @@ class _ShellState extends State<Shell> {
     final narrow = width < 900;
     final s = app.state;
     // A file opened on a narrow screen shows in the right drawer
-    if (app.previewPath != null && _rightTab != 'preview') _rightTab = 'preview';
+    if ((app.previewPath != null || app.previewDiff != null) && _rightTab != 'preview') _rightTab = 'preview';
+    // A newly opened diff shows the right-hand pane if it was hidden (once: it can be hidden again)
+    final diffPath = app.previewDiff?['path'] as String?;
+    if (diffPath != _lastDiff) {
+      _lastDiff = diffPath;
+      if (diffPath != null && !_rightOpen) _rightOpen = true;
+    }
 
     final left = _LeftPane(
       app: app,

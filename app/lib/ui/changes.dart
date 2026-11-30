@@ -145,6 +145,13 @@ class _ChangesPanelState extends State<ChangesPanel> {
     }
     final files = [for (final f in (g['files'] as List? ?? const [])) ChangedFile((f as Map).cast())];
     _selected.removeWhere((p) => !files.any((f) => f.path == p));
+    // Committed or discarded: its diff leaves the preview pane
+    final shown = app.previewDiff?['path'];
+    if (shown != null && !files.any((f) => f.path == shown)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (app.previewDiff?['path'] == shown) app.closeDiff();
+      });
+    }
     if (_open != null && !files.any((f) => f.path == _open)) _open = null;
     _open ??= files.isNotEmpty ? files.first.path : null;
     final target = _selected.isNotEmpty ? _selected.toList() : [for (final f in files) f.path];
@@ -205,10 +212,15 @@ class _ChangesPanelState extends State<ChangesPanel> {
           InkWell(
             onTap: () {
               setState(() => _open = f.path);
-              if (narrow) _showDiffSheet(context, f);
+              // Wide screens show the diff in the right-hand preview pane; phones in a sheet
+              if (narrow) {
+                _showDiffSheet(context, f);
+              } else {
+                app.openDiff(f.raw);
+              }
             },
             child: Container(
-              color: _open == f.path && !narrow ? theme.colorScheme.primary.withValues(alpha: 0.1) : null,
+              color: app.previewDiff?['path'] == f.path && !narrow ? theme.colorScheme.primary.withValues(alpha: 0.1) : null,
               padding: const EdgeInsets.only(right: 10),
               child: Row(
                 children: [
@@ -304,30 +316,12 @@ class _ChangesPanelState extends State<ChangesPanel> {
         ],
       );
     }
-    final open = files.where((f) => f.path == _open).firstOrNull;
+    // The diff opens in the right-hand preview pane (app.openDiff), so the list takes the full width
     return Column(
       children: [
         header,
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 340,
-                child: Column(
-                  children: [
-                    Expanded(child: list),
-                    actions,
-                  ],
-                ),
-              ),
-              VerticalDivider(width: 1, color: theme.dividerColor),
-              Expanded(
-                child: open == null ? const SizedBox.shrink() : _DiffPane(key: ValueKey(open.path), app: app, file: open),
-              ),
-            ],
-          ),
-        ),
+        Expanded(child: list),
+        actions,
       ],
     );
   }
@@ -338,21 +332,23 @@ class _ChangesPanelState extends State<ChangesPanel> {
       isScrollControlled: true,
       builder: (_) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.85,
-        child: _DiffPane(app: app, file: f),
+        child: DiffPane(app: app, file: f),
       ),
     );
   }
 }
 
-class _DiffPane extends StatefulWidget {
-  const _DiffPane({super.key, required this.app, required this.file});
+class DiffPane extends StatefulWidget {
+  const DiffPane({super.key, required this.app, required this.file, this.onClose});
   final AppController app;
   final ChangedFile file;
+  /// Shown as a close button (the diff in the right-hand preview pane)
+  final VoidCallback? onClose;
   @override
-  State<_DiffPane> createState() => _DiffPaneState();
+  State<DiffPane> createState() => _DiffPaneState();
 }
 
-class _DiffPaneState extends State<_DiffPane> {
+class _DiffPaneState extends State<DiffPane> {
   late Future<Json?> _diff = widget.app.gitDiff(widget.file.path);
 
   @override
@@ -375,6 +371,8 @@ class _DiffPaneState extends State<_DiffPane> {
                   label: Text(tr('Preview')),
                   onPressed: () => widget.app.openPreview(f.path),
                 ),
+              if (widget.onClose != null)
+                IconButton(tooltip: tr('Close'), icon: const Icon(Icons.close, size: 18), onPressed: widget.onClose),
             ],
           ),
         ),

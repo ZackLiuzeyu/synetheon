@@ -36,11 +36,18 @@ exists to prevent those three.
 
 ## Defaults
 
-- **Writing style and layout: `references/house-style.md`** — distilled from a supervisor's
-  edits of a real manuscript (one-paragraph abstract, three-paragraph introduction, declarative
-  Results headings, spaces around every operator, Times New Roman 10 pt / 1.5 lines / line
-  numbers). Draft in `templates/manuscript-skeleton.md`'s structure and build the Word file with
-  `python3 templates/md2docx.py manuscript.md manuscript.docx`.
+- **Writing style and layout: `references/house-style.md`** — the fonts, paragraph formats and
+  title page follow the person's reference manuscript (Manuscript--Hua20261129.docx): a title
+  page of about two pages with the same blocks (Title, Authors, Addresses, equal contribution,
+  Correspondence, Supplementary Information, Acknowledgments, Ethics approval, Author
+  contributions, Funding, Data availability, Conflict of interest), a structured abstract on a
+  new page, three-paragraph introduction, declarative Results headings, spaces around every
+  operator, Times New Roman 10 pt / 1.5 lines / line numbers, BMC-style references. Draft in
+  `templates/manuscript-skeleton.md`'s structure and build the Word file with
+  `python3 templates/md2docx.py manuscript.md manuscript.docx` — never lay out the Word file by hand.
+- **Figures** follow `bioinformatics-analysis/references/figures.md` (English only, Arial/Helvetica,
+  one bold title per panel, 5–9 panels, assembled by the reviewer with aligned bold letters); the
+  assembled `figures/FigureN.png` goes centred above its legend under "Figure legends".
 - **Target journal: `journal_guide`** (data in `journals.json`, 78 journals with links; figure
   and text rules for Frontiers, PLOS, BMC, Nature Portfolio, OUP, Wiley, Elsevier, Cell, MDPI).
   The journal's rules override the house style where they differ. Each entry says whether it

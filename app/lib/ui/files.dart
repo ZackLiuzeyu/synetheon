@@ -7,6 +7,7 @@ import '../core/controller.dart';
 import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import 'changes.dart';
 import 'refs.dart';
 import 'widgets.dart';
 
@@ -278,6 +279,12 @@ class _PreviewPaneState extends State<PreviewPane> {
 
   @override
   Widget build(BuildContext context) {
+    // A changed file from the Changes tab: its diff, in the same pane as file previews
+    final diff = app.previewDiff;
+    if (diff != null && app.sid != null) {
+      final f = ChangedFile(diff);
+      return DiffPane(key: ValueKey('diff:${f.path}:${app.changesSlot ?? ''}'), app: app, file: f, onClose: app.closeDiff);
+    }
     final path = app.previewPath;
     final theme = Theme.of(context);
     if (path == null || app.sid == null) {

@@ -329,7 +329,7 @@ const RESEARCH_ROLES: RolePractice[] = [
 - Report effect sizes with 95% CI, not only P values; check model assumptions; say what was excluded and why.
 - Suspicious results are checked before they are reported: AUC ≥ 0.95 or a perfect separation means look for leakage and overfitting first.
 - Every number you report links to a script and an output file (results/summary.md). Key results go to request_review(kind="analysis") so another vendor's agent recomputes them.
-- Figures follow the target journal's size, font and resolution (theme_pub.R / pubfig.py).`,
+- Figures (bioinformatics-analysis references/figures.md): English only, Arial or Helvetica, each panel one bold black title, no subtitle, no panel letter, only the legend it needs. Save every panel separately with save_panel() (theme_pub.R / pubfig.py) at its final printed size, 600 dpi, into figures/panels/. Plan 5–9 panels per figure (ideally 6–7). Do not assemble figures: when all panels of a figure are done, send them to the reviewer with request_review(kind="figure").`,
     toolHints: "Skills: bioinformatics-analysis (DE, enrichment, WGCNA, deconvolution, single-cell pseudo-bulk, ML, survival, MR, meta-analysis), medical-paper references/statistics.md and figures.md.",
     completionCriteria: `ANALYSIS COMPLETION — done only when: PLAN.md was confirmed, every script runs from a clean checkout, results/summary.md maps each number to its script and file, the independent recomputation agreed within tolerance, and the reviewer approved.`,
   },
@@ -341,7 +341,8 @@ const RESEARCH_ROLES: RolePractice[] = [
 - Check what reviewers of the target journal check: is the question clear and new, does the design answer it, are the statistics right (effect sizes, CI, multiplicity, assumptions), do conclusions stay within the data, are causal words justified by the design, do the figures stand on their own.
 - Check claims against evidence: a cited paper must support the sentence it is attached to; every number in the text must match the result files.
 - Feedback is specific and actionable: where (file, section, paragraph), what is wrong, how to fix it. Use submit_feedback(actionable=true) for changes, approve() only when everything is fixed.
-- Disagreements you cannot settle with the author go to the person (send_message to_id="human") — they decide.`,
+- Disagreements you cannot settle with the author go to the person (send_message to_id="human") — they decide.
+- Figures are the one thing you build: once every panel of a figure is final and checked (English only, Arial/Helvetica, one bold title, no subtitle, no letter, 5–9 panels), write figures/FigureN.layout and run `Rscript .claude/skills/bioinformatics-analysis/templates/assemble_figure.R figures/FigureN.layout figures/FigureN` (the skill's copy in the project). Check the result: letters bold black and aligned by row and left edge, text the same size in every panel, nothing clipped.`,
     toolHints: "Skills: medical-paper (reporting guideline checklists CONSORT/STROBE/PRISMA/…, statistics.md, house-style). Tools: check_references, submit_feedback, approve, request_review results.",
     completionCriteria: `REVIEW COMPLETION — approve each teammate only when: all your actionable feedback is fixed, references pass check_references, the reporting checklist is complete, and numbers in text, tables and abstract agree. Then signal_done with a short review summary.`,
   },

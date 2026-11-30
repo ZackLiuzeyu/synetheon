@@ -1085,6 +1085,7 @@ class _TeamAgent {
 }
 
 const _defaultPreset = 'Research + Analysis + Review';
+const _defaultSkills = ['medical-paper', 'bioinformatics-analysis'];
 const _teamPresets = {
   // The default: Codex researches, Gemini (high volume) analyses, Claude reviews both
   _defaultPreset: [
@@ -1137,6 +1138,11 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
       ? [for (final a in draftAgents) _TeamAgent.fromDraft((a as Map).cast())]
       : preset(_defaultPreset);
   var template = draft?['template'] as String? ?? (draftAgents != null && draftAgents.isNotEmpty ? '' : 'p:$_defaultPreset');
+  // The default research team works by the writing and analysis skills (figure and manuscript rules, assemble_figure.R)
+  void defaultSkills() => skills
+    ..clear()
+    ..addAll(_defaultSkills.where((n) => skillList.any((x) => x['name'] == n)));
+  if (draft == null && template == 'p:$_defaultPreset') defaultSkills();
 
   Json collect() => {
     'dir': dir.text,
@@ -1424,6 +1430,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                     if (name.text.trim().isEmpty) name.text = t.title;
                   } else if (template.startsWith('p:')) {
                     agents = preset(template.substring(2));
+                    if (template == 'p:$_defaultPreset') defaultSkills();
                   }
                   changed();
                 }),

@@ -205,6 +205,7 @@ class AppController extends ChangeNotifier {
     activity.reset();
     liveData = {};
     previewPath = null;
+    previewDiff = null;
     explorerVersion++;
     git = null;
     gitError = null;
@@ -285,6 +286,21 @@ class AppController extends ChangeNotifier {
   void openPreview(String path, [int? line]) {
     previewPath = path;
     previewLine = line;
+    previewDiff = null;
+    notifyListeners();
+  }
+
+  /// A changed file (Changes tab) whose diff the right-hand preview pane shows.
+  Json? previewDiff;
+
+  void openDiff(Json file) {
+    previewDiff = file;
+    previewPath = null;
+    notifyListeners();
+  }
+
+  void closeDiff() {
+    previewDiff = null;
     notifyListeners();
   }
 

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Markdown manuscript -> .docx in the house style (references/house-style.md).
+r"""Markdown manuscript -> .docx in the house style (references/house-style.md).
 
 Standard library only. Usage:
     python3 md2docx.py manuscript.md manuscript.docx
 
 Markdown it understands (see manuscript-skeleton.md):
-  # Title                      -> Title (bold)
+  # Title                      -> "Title:" (bold label) + the title, as on the reference title page
+  **Label** / **Label:** text  -> title-page blocks (Authors, Addresses, Correspondence, …), a blank
+                                  line between blocks as in the reference manuscript
+  ## Abstract                  -> starts on a new page (the title page is its own section);
+                                  its paragraphs (**Background:** …) are not indented, 5 pt after
   ## 1. Introduction           -> Heading 1
   ### 2.1 Subsection           -> Heading 2
   paragraphs                   -> body: Times New Roman 10 pt, justified, 1.5 lines,
@@ -14,7 +18,7 @@ Markdown it understands (see manuscript-skeleton.md):
   Table 1 Title                -> caption (bold label), then a pipe table -> three-line table, 8.5 pt
   ![Fig. 1](figures/fig1.png)  -> picture at full text width (PNG or JPEG)
   under "References":          -> numbered entries, single-spaced, hanging indent
-  **bold**  *italic*  ^sup^  ~sub~
+  **bold**  *italic*  ^sup^  ~sub~  \* (a literal asterisk)
 Line numbers run continuously; page numbers in the footer; A4.
 """
 import re
@@ -31,7 +35,8 @@ STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="SimSun" w:cs="Times New Roman"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="BodyText"><w:name w:val="Body Text"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:firstLine="400"/></w:pPr></w:style>
-<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:after="200"/><w:jc w:val="left"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:after="200"/><w:jc w:val="left"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="AbstractText"><w:name w:val="Abstract Text"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="100"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="BodyText"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="160" w:after="100"/><w:jc w:val="left"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="BodyText"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="100" w:after="100"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="100" w:line="276" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:style>
@@ -51,8 +56,13 @@ NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
 INLINE = re.compile(r"(\*\*.+?\*\*|\*[^*\s][^*]*?\*|\^[^^]+\^|~[^~]+~)")
 
 
+STAR = "\ue000"  # stands in for an escaped \* while inline markup is parsed
+
+
 def runs(text, bold=False, size=None):
     out = []
+    # \* is a literal asterisk (significance stars in legends: \*FDR < 0.05, \*\* < 0.01)
+    text = text.replace("\\*", STAR)
     for part in INLINE.split(text):
         if not part:
             continue
@@ -68,7 +78,7 @@ def runs(text, bold=False, size=None):
         rpr = ("<w:b/>" if b else "") + ("<w:i/>" if i else "") + (f'<w:vertAlign w:val="{va}"/>' if va else "")
         if size:
             rpr += f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
-        out.append(f'<w:r>{"<w:rPr>" + rpr + "</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{escape(t)}</w:t></w:r>')
+        out.append(f'<w:r>{"<w:rPr>" + rpr + "</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{escape(t.replace(STAR, "*"))}</w:t></w:r>')
     return "".join(out)
 
 
@@ -129,6 +139,8 @@ def convert(md_text, base_dir):
     body, media, front = [], [], True
     lines = md_text.splitlines()
     in_refs = False
+    in_abstract = False
+    front_blocks = 0
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()
@@ -150,12 +162,15 @@ def convert(md_text, base_dir):
             continue
         img = re.match(r"^!\[(.*?)\]\((.+?)\)$", s)
         if s.startswith("# "):
-            body.append(para("Title", runs(s[2:].strip(), bold=True)))
+            body.append(para("Title", runs("**Title:** " + s[2:].strip())))
         elif s.startswith("## "):
             title = s[3:].strip()
+            in_abstract = bool(re.match(r"^Abstract$", title, re.I))
+            # The title page is its own section in the reference: the abstract starts a new page
+            brk = "<w:pageBreakBefore/>" if front and in_abstract else ""
             front = False
             in_refs = bool(re.match(r"^(\d+\.\s*)?References$", title, re.I))
-            body.append(para("Heading1", runs(title)))
+            body.append(para("Heading1", runs(title), brk))
         elif s.startswith("### "):
             body.append(para("Heading2", runs(s[4:].strip())))
         elif img:
@@ -175,14 +190,22 @@ def convert(md_text, base_dir):
                 f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
                 f'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')))
         elif in_refs:
-            text = re.sub(r"^\[(\d+)\]\s*", r"\1. ", s)
+            # EndNote's numbering as in the reference manuscript: "1.Author …"
+            text = re.sub(r"^\[?(\d+)[\].]\s*", r"\1.", s)
             body.append(para("Bibliography", runs(text)))
+        elif in_abstract:
+            body.append(para("AbstractText", runs(s)))
         elif CAPTION.match(s) and not front:
             body.append(caption(s))
         else:
             text = s
             if text.startswith(("- ", "* ")):
                 text = "• " + text[2:]
+            if front and re.match(r"^\*\*[^*]+\*\*:?\s*$|^\*\*(Authors|Addresses|Correspondence)", text) or (front and text.startswith("†")):
+                # A new title-page block: a blank line before it, as in the reference
+                if front_blocks:
+                    body.append(para("Normal", ""))
+                front_blocks += 1
             body.append(para("Normal" if front or text.startswith("•") or re.match(r"^\*\*[^*]+:?\*\*", text) else "BodyText", runs(text)))
         i += 1
     sect = ('<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/>'

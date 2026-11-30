@@ -5,15 +5,28 @@
 
 # <One-sentence title: mechanism/finding + disease; no question, no abbreviation>
 
-**Authors:** <First Last>^1^, <First Last>^2^, <First Last>^1^
+<!-- Title page: the same blocks, in this order, as the reference manuscript (Manuscript--Hua20261129.docx);
+     about two pages. md2docx puts "Title:" before the title and a blank line between blocks. -->
+
+**Authors:** <First Last>^1†^, <First Last>^1†^, <First Last>^2^, <First Last>^3^
+
+**Addresses:**
 
 ^1^<School/Department>, <University>, <City>, <Province>, <Country>.
 
 ^2^<School/Department>, <University>, <City>, <Province>, <Country>.
 
+^3^<School/Department>, <University>, <City>, <Province>, <Country>.
+
+† <First Last> and <First Last> contributed equally to this work and share first authorship.
+
 **Correspondence:**
 
-<Full name>, <Department>, <University>, <City> <postcode>, <Province>, <Country>. E-mail: <address>
+**<Full name>**, <Department>, <University>, <City> <postcode>, <Province>, <Country>. E-mail: <address>
+
+**<Full name>**
+
+<Department>, <University>, <City> <postcode>, <Province>, <Country>. Telephone: <+86-…>, Fax: <+86-…>, E-mail: <address>
 
 **Supplementary Information**
 
@@ -43,11 +56,17 @@ This work was supported by <programme> (<grant number>) and <programme> (<grant 
 
 The authors declare that they have no competing interests.
 
-**Abstract**
+## Abstract
 
-<One paragraph, about 200 words. The clinical problem and why it matters. What is known: "While <X> dominates <Y>, it remains unclear whether <gap>." "Here, we integrated <data> with <approach> to <aim>." Three or four sentences of findings at the level of mechanism, not statistics. One clause for the main caveat. "Together, our findings define <A> and nominate <B> as <C>.">
+**Background:** <The clinical problem and why it matters. "While <X> dominates <Y>, it remains unclear whether <gap>.">
 
-**Keywords:** <disease>; <cell type or tissue>; <mechanism>; <key gene>; <outcome>; <method>
+**Methods:** <What was integrated and how: cohorts, data types, main analyses.>
+
+**Results:** <Three or four findings at the level of mechanism, with the key numbers.>
+
+**Conclusions:** <Only what the results support, with the main caveat. "Together, our findings define <A> and nominate <B> as <C>.">
+
+**Keywords:** <disease>; <cell type or tissue>; <mechanism>; *<GENE>*; <outcome>; <method>
 
 ## 1. Introduction
 
@@ -103,7 +122,14 @@ The authors declare that they have no competing interests.
 
 ## Figure legends
 
-Fig. 1 <What the figure shows, as a title>. (A) <Panel: method, n, statistic>. (B, C) <…>. *FDR < 0.05, ** < 0.01, *** < 0.001.
+<!-- Each assembled figure (figures/Figure1.png, 300–600 dpi; see bioinformatics-analysis references/figures.md)
+     goes centred above its legend; only "Fig. 1" is bold. -->
+
+![Fig. 1](figures/Figure1.png)
+
+Fig. 1 <What the figure shows, as a title>. (A) <Panel: method, n, statistic>. (B, C) <…>. \*FDR < 0.05, \*\*FDR < 0.01, \*\*\*FDR < 0.001.
+
+![Fig. 2](figures/Figure2.png)
 
 Fig. 2 <Title>. (A) <…>.
 
@@ -118,5 +144,7 @@ Table 1 <Title>
 
 ## References
 
-1. <Author AA, Author BB, Author CC: Title. J Abbrev Year, Vol(Issue):pages.>
-2. <Up to 10 authors, then et al: Title. J Abbrev Year, Vol(Issue):pages.>
+<!-- BMC style as in the reference: authors (up to 10, then "et al"): **title**. *journal* year, **volume**(issue):pages. -->
+
+1. Author AA, Author BB, Author CC: **Title of the article**. *J Abbrev* Year, **Vol**(Issue):pages.
+2. Author AA, Author BB, … Author JJ et al: **Title of the article**. *J Abbrev* Year, **Vol**(Issue):pages.

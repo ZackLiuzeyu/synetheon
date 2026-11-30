@@ -43,8 +43,16 @@ const _gate =
     '每个阶段结束：先用 request_review 让其他两家的 agent 独立复核（分歧交给我裁决），再给我发一份阶段小结（做了什么、关键结果、待我决定的问题），'
     '等我回复「继续」或给出修改意见后才进入下一阶段。我随时可能插话改方向，以我最新的话为准。';
 
+const _figures =
+    '作图规则：图里全英文、不出现中文；字体只用 Arial 或 Helvetica；每个小图只有一个黑色加粗的主标题、图本身和必要的图例，没有副标题，也不自己标 A/B/C；'
+    '每个小图用 save_panel()（theme_pub.R / pubfig.py）按最终打印尺寸单独保存到 figures/panels/（600 dpi）；每个 Figure 5–9 个小图，最好 6–7 个。';
+
+const _assemble =
+    '拼图由你来做：某个 Figure 的所有小图都完成并核对无误后，写 figures/FigureN.layout（一行写一排小图，按图本身大小安排每排几张），'
+    '运行 Rscript .claude/skills/bioinformatics-analysis/templates/assemble_figure.R figures/FigureN.layout figures/FigureN；检查 A/B/C 黑色加粗、同排同一基线、每排首字母左对齐、各小图字号一致，再把 figures/FigureN.png 放进稿件的 Figure legends。';
+
 const _review =
-    '你只审不写：独立阅读 Codex 和 Gemini 交来的文件与依据（结果文件、脚本、参考文献）后再看别人的意见；意见具体到文件、章节、段落和改法，用 submit_feedback(actionable=true) 发给作者，'
+    '你只审不写（拼图除外）：独立阅读 Codex 和 Gemini 交来的文件与依据（结果文件、脚本、参考文献）后再看别人的意见；意见具体到文件、章节、段落和改法，用 submit_feedback(actionable=true) 发给作者，'
     '全部改好后才 approve。与作者谈不拢的分歧发给我裁决（send_message to_id="human"）。';
 
 const researchTemplates = <TeamTemplate>[
@@ -66,14 +74,14 @@ const researchTemplates = <TeamTemplate>[
         '数据分析',
         roleAnalyst,
         '负责全部分析（数据量大的活都归你）：按 bioinformatics-analysis 技能先写 analysis/PLAN.md（预设主要比较、协变量、阈值、多重校正）交审核和我确认；数据下载与 QC 报告；每个目标一个脚本，固定随机种子，'
-            '输出 results/ 表格与 figures/（theme_pub.R / pubfig.py，按目标期刊尺寸与字体）；关键结果用 request_review(kind=analysis) 交给另一家独立复算，AUC≥0.95 必须先查泄漏与过拟合；最后写 results/summary.md（每个数字→脚本→文件）。$_gate',
+            '输出 results/ 表格与 figures/panels/ 小图（$_figures）；关键结果用 request_review(kind=analysis) 交给另一家独立复算，AUC≥0.95 必须先查泄漏与过拟合；最后写 results/summary.md（每个数字→脚本→文件）。$_gate',
       ),
       TemplateAgent(
         'claude',
         '主编·审核',
         roleEditor,
         '你是项目把关人和审稿人：阶段0 与我确认方向、数据范围、目标期刊（journal_guide）与时间，存入 store_knowledge 并用 update_plan 维护阶段进度；之后审核每个阶段的产出——'
-            '选题打分是否有证据、开题是否成立、PLAN.md 是否预设充分、分析结果与图表是否可靠（必要时独立复算）、全文结论是否超出数据、引用是否支持对应句子、数字是否与结果文件一致。$_review',
+            '选题打分是否有证据、开题是否成立、PLAN.md 是否预设充分、分析结果与图表是否可靠（必要时独立复算）、全文结论是否超出数据、引用是否支持对应句子、数字是否与结果文件一致。$_assemble$_review',
       ),
     ],
     plan: [
@@ -110,14 +118,14 @@ const researchTemplates = <TeamTemplate>[
         '统计分析',
         roleStatistician,
         '负责全部数据分析：按 medical-paper 的 statistics.md 和所选报告规范做描述统计、主要与次要结局、敏感性分析，效应量与 95% CI、缺失数据处理写清楚；'
-            '可复现脚本放在项目里，输出 results/ 表格、figures/ 图（按期刊规格）和 results/summary.md（每个数字→脚本→文件），交主笔写作、交主编审核。',
+            '可复现脚本放在项目里，输出 results/ 表格、figures/panels/ 小图（$_figures）和 results/summary.md（每个数字→脚本→文件），交主笔写作、交主编审核。',
       ),
       TemplateAgent(
         'claude',
         '主编',
         roleEditor,
         '以目标期刊审稿人的标准审核主笔和统计分析的工作：对照报告规范维护 checklist_<规范>.md（条目→所在章节→状态）；审查设计与偏倚、样本量、缺失数据、模型与假设、多重比较、因果用语是否与设计相符；'
-            '创新性与临床意义、逻辑、结论是否超出数据、图表是否自明。只有在 check_references 全部通过、清单完整、摘要与正文数字和结果文件一致时才 approve。$_review',
+            '创新性与临床意义、逻辑、结论是否超出数据、图表是否自明。只有在 check_references 全部通过、清单完整、摘要与正文数字和结果文件一致时才 approve。$_assemble$_review',
       ),
     ],
     plan: [
@@ -175,13 +183,13 @@ const researchTemplates = <TeamTemplate>[
         'gemini',
         '数据提取与 Meta 分析',
         'Meta-analysis Statistician',
-        '提取数据（data_extraction.csv），在项目里写可复现的 R 代码完成 Meta 分析：效应量与 95% CI、随机/固定效应模型的选择理由、异质性（I²、τ²）、敏感性与亚组分析、小研究效应/发表偏倚；输出森林图和漏斗图。',
+        '提取数据（data_extraction.csv），在项目里写可复现的 R 代码完成 Meta 分析：效应量与 95% CI、随机/固定效应模型的选择理由、异质性（I²、τ²）、敏感性与亚组分析、小研究效应/发表偏倚；输出森林图和漏斗图等小图（$_figures）。',
       ),
       TemplateAgent(
         'claude',
         '方法学审稿',
         roleMethodsReviewer,
-        '对照 PRISMA 2020 清单和偏倚风险工具（RCT 用 RoB 2，非随机用 ROBINS-I）审核检索、筛选、提取、分析与 GRADE 评价；抽查数据提取与原文是否一致；维护 checklist_PRISMA2020.md，意见具体到条目。$_review',
+        '对照 PRISMA 2020 清单和偏倚风险工具（RCT 用 RoB 2，非随机用 ROBINS-I）审核检索、筛选、提取、分析与 GRADE 评价；抽查数据提取与原文是否一致；维护 checklist_PRISMA2020.md，意见具体到条目。$_assemble$_review',
       ),
     ],
     plan: [
@@ -210,7 +218,7 @@ const researchTemplates = <TeamTemplate>[
         'gemini',
         '研究设计与统计',
         roleStatistician,
-        '负责研究设计与预分析：样本量估算（给出计算代码与结果）、对照设置、偏倚控制、统计分析计划（主要/次要结局、模型、缺失数据）；有前期数据时做预分析并出图，交主笔写入申请书。',
+        '负责研究设计与预分析：样本量估算（给出计算代码与结果）、对照设置、偏倚控制、统计分析计划（主要/次要结局、模型、缺失数据）；有前期数据时做预分析并出小图（$_figures），交主笔写入申请书。',
       ),
       TemplateAgent(
         'claude',
