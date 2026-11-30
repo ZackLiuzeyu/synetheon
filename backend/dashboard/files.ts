@@ -6,6 +6,7 @@
 // included), so the browser can never read outside it.
 // ============================================================================
 
+import { rootFor } from "./git.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -276,7 +277,8 @@ export function docxToHtml(buf: Buffer): string {
 
 /** GET /api/fs/<op>?session_id=&path= */
 export async function handleFs(broker: BrokerClient, op: string, url: URL): Promise<Response> {
-  const root = await projectRoot(broker, url.searchParams.get("session_id"));
+  // slot_id: an agent's own workspace (its changed files in the Changes tab); checked to belong to the session
+  const root = await rootFor(broker, url.searchParams.get("session_id"), url.searchParams.get("slot_id"));
   const rel = url.searchParams.get("path") ?? "";
 
   switch (op) {

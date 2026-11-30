@@ -238,13 +238,16 @@ class PreviewPane extends StatefulWidget {
 
 class _PreviewPaneState extends State<PreviewPane> {
   String? _path;
+  /// The agent workspace the shown file is in (a binary file from the Changes tab of a workspace)
+  int? _slot;
   int _reload = 0;
   Future<Object?>? _content;
   WebViewController? _web;
 
   AppController get app => widget.app;
 
-  Uri _raw(String path, {bool download = false}) => app.api!.fsUrl('raw', app.sid!, {'path': path, if (download) 'download': 1});
+  Uri _raw(String path, {bool download = false}) =>
+      app.api!.fsUrl('raw', app.sid!, {'path': path, if (download) 'download': 1, if (_slot != null) 'slot_id': _slot});
 
   void _open(String path) {
     _path = path;
@@ -281,17 +284,23 @@ class _PreviewPaneState extends State<PreviewPane> {
   Widget build(BuildContext context) {
     // A changed file from the Changes tab: its diff, in the same pane as file previews
     final diff = app.previewDiff;
-    if (diff != null && app.sid != null) {
-      final f = ChangedFile(diff);
-      return DiffPane(key: ValueKey('diff:${f.path}:${app.changesSlot ?? ''}'), app: app, file: f, onClose: app.closeDiff);
+    final changed = diff != null && app.sid != null ? ChangedFile(diff) : null;
+    // A binary change (PDF, image…) has no text diff: show the file itself, as the explorer does
+    final binaryChange = changed != null && changed.binary && changed.status != 'deleted';
+    if (changed != null && !binaryChange) {
+      return DiffPane(key: ValueKey('diff:${changed.path}:${app.changesSlot ?? ''}'), app: app, file: changed, onClose: app.closeDiff);
     }
-    final path = app.previewPath;
+    final path = binaryChange ? changed.path : app.previewPath;
     final theme = Theme.of(context);
     if (path == null || app.sid == null) {
       _path = null;
       return EmptyNote(tr('Click a file in the explorer or a file name in the chat to preview it here.'));
     }
-    if (path != _path) _open(path);
+    final slot = binaryChange ? app.changesSlot : null;
+    if (path != _path || slot != _slot) {
+      _slot = slot;
+      _open(path);
+    }
     final name = baseName(path);
     final ext = extOf(name);
 
@@ -383,13 +392,27 @@ class _PreviewPaneState extends State<PreviewPane> {
                 tooltip: tr('Close preview'),
                 icon: const Icon(Icons.close, size: 16),
                 onPressed: () {
-                  app.previewPath = null;
-                  app.refresh();
+                  if (binaryChange) {
+                    app.closeDiff();
+                  } else {
+                    app.previewPath = null;
+                    app.refresh();
+                  }
                 },
               ),
             ],
           ),
         ),
+        if (binaryChange)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+            child: Text(
+              tr('Binary file — no text diff. Showing the current version.'),
+              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSecondaryContainer),
+            ),
+          ),
         Expanded(child: body),
       ],
     );

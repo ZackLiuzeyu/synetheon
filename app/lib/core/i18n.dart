@@ -332,6 +332,7 @@ class I18n {
     'Models': '模型',
     'Output': '输出',
     // Roles and team templates
+    'Binary file — no text diff. Showing the current version.': '二进制文件，无法显示差异。下面显示的是当前版本。',
     'Team template': '团队模板',
     'No template (set the agents yourself)': '不用模板（自己配置 agent）',
     'Research + Analysis + Review': '调研 + 分析 + 审核（默认）',
