@@ -40,6 +40,8 @@ describe("compute on a server", () => {
     const b = remoteBriefing({ host: "lab", dir: "~/troika/sle" });
     expect(b).toContain("COMPUTE ON THE SERVER (lab)");
     expect(b).toContain("tools/lab-wait.sh");
+    // An agent whose own sandbox cannot reach the server knows how to work around it with the team
+    expect(b).toContain("asks a teammate who can reach the server");
     // The bash in the scripts parses
     for (const f of written) expect(Bun.spawnSync(["bash", "-n", path.join(dir, f)]).exitCode).toBe(0);
   });
