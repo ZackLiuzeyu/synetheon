@@ -111,3 +111,18 @@ test("a Claude agent whose 5-hour limit is reached (a 'successful' one-line repl
   const log = await broker("/message-log", { session_id: sid, limit: 50 });
   expect(log.some((m: any) => m.to_id === "human" && /Editor2 is paused: Claude usage limit/.test(m.text))).toBe(true);
 }, 60_000);
+
+test("a message to a fully paused team is held for every agent, not refused", async () => {
+  const r = await api("team/create", {
+    project_dir: path.join(tmpDir, "proj"), session_name: "Paused team", workflow: { confine: false },
+    agents: [{ agent_type: "claude", name: "P1", role: "Lead Writer", initial_task: "Write." }, { agent_type: "claude", name: "P2", role: "Chief Editor (Reviewer)", initial_task: "Review." }],
+  });
+  const sid = r.result.data.session_id;
+  expect((await api("session/control", { session_id: sid, action: "pause" })).ok).toBe(true);
+  const sent = await api("messages/send", { session_id: sid, slot_id: "all", text: "Use the lab server from now on" });
+  expect(sent.ok).toBe(true);
+  const log = await broker("/message-log", { session_id: sid, limit: 50 });
+  const held = log.filter((m: any) => m.text === "Use the lab server from now on");
+  expect(held.length).toBe(2);
+  expect(held.every((m: any) => m.held === 1 || m.held === true)).toBe(true);
+}, 60_000);

@@ -245,7 +245,7 @@ class I18n {
     'Claude and GPT models': 'Claude 与 GPT 模型',
     'Antigravity did not report its quota. Run `agy` once to sign in.': 'Antigravity 没有返回额度。请先运行一次 `agy` 登录。',
     'Nobody is online: the message waits until an agent runs': '当前没有在线的 agent：消息会等到 agent 运行时送达',
-    'No unpaused agent to broadcast to': '没有可广播的（未暂停的）agent',
+    'No agent to broadcast to (all released)': '没有可广播的 agent（都已释放）',
     'project sandbox on': '项目沙盒：开',
     'project sandbox off': '项目沙盒：关',
     'Project sandbox': '项目沙盒',

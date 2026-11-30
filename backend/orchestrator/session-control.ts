@@ -275,11 +275,13 @@ export async function broadcastToTeam(
   let queuedTo = 0;
 
   for (const slot of slots) {
-    // Paused agents hold their messages; released ones are gone. A disconnected agent still
-    // gets the broadcast by slot: one-shot CLIs (agy -p) sit disconnected between turns and
-    // are woken by their unread messages, and a relaunched agent inherits its slot's inbox.
-    if (slot.paused || slot.task_state === "released") continue;
-    const live = slot.status === "connected" && !!slot.peer_id;
+    // Released agents are gone. A paused agent gets it by slot: the broker holds it until the
+    // agent is resumed (so a message to a fully paused team is not lost). A disconnected agent
+    // also gets it by slot: one-shot CLIs (agy -p) sit disconnected between turns and are woken
+    // by their unread messages, and a relaunched agent inherits its slot's inbox.
+    if (slot.task_state === "released") continue;
+    const paused = slot.paused === true || (slot.paused as unknown as number) === 1;
+    const live = !paused && slot.status === "connected" && !!slot.peer_id;
 
     // Skip excluded roles
     if (slot.role && excludeSet.has(slot.role.toLowerCase())) continue;
@@ -316,7 +318,9 @@ async function pauseAll(
   let affected = 0;
 
   for (const slot of slots) {
-    if (slot.status === "connected" && !slot.paused) {
+    // Disconnected agents too: a one-shot CLI in standby or a relaunched agent must not be woken
+    // by a message while the whole session is paused
+    if (slot.task_state !== "released" && !slot.paused) {
       await pauseAgent(sessionId, slot, brokerClient);
       affected++;
     }

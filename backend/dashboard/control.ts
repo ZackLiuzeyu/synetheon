@@ -882,7 +882,7 @@ const handlers: Record<string, Handler> = {
     if (!text) throw new ApiError("Message is empty");
     if (body.slot_id === "all") {
       const { delivered_to, queued_to } = await broadcastToTeam(session.id, text, ctx.broker, undefined, HUMAN_ID);
-      if (delivered_to + queued_to === 0) throw new ApiError("No unpaused agent to broadcast to", 422);
+      if (delivered_to + queued_to === 0) throw new ApiError("No agent to broadcast to (all released)", 422);
       if (queued_to === 0) return { message: `Broadcast to ${delivered_to} agent(s)` };
       // Disconnected agents read it when they next run (one-shot CLIs are woken by it)
       return {
