@@ -88,7 +88,7 @@ test("a Codex agent out of plan is paused once, the person and the team are told
   // No retry storm: messages sent to the paused agent do not start new failing turns
   await api("messages/send", { session_id: sid, slot_id: writer.id, text: "Any progress?" });
   await Bun.sleep(4000);
-  const items = (await (await fetch(`${DASHBOARD_URL}/api/activity?session_id=${encodeURIComponent(sid)}&slot_id=${writer.id}&limit=500`)).json()).result
+  const items = ((await (await fetch(`${DASHBOARD_URL}/api/activity?session_id=${encodeURIComponent(sid)}&slot_id=${writer.id}&limit=500`)).json()) as any).result
     .filter((i: any) => i.slot_id === writer.id && i.title === "Turn failed");
   expect(items.length).toBeLessThanOrEqual(1);
 }, 60_000);

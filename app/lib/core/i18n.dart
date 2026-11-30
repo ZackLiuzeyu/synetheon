@@ -332,6 +332,11 @@ class I18n {
     'Models': '模型',
     'Output': '输出',
     // Roles and team templates
+    'Compute on a server (SSH)': '在服务器上计算（SSH）',
+    'Data downloads and analyses run on the server (more cores and memory, and its network); scripts stay in the project, results and figures come back. Uses a Host from ~/.ssh/config with key login.':
+        '数据下载和分析都在服务器上跑（更多核心和内存，也用服务器的网络）；脚本留在项目里，结果和图会同步回来。使用 ~/.ssh/config 里配置了密钥登录的主机。',
+    'Test connection': '测试连接',
+    'Testing…': '测试中…',
     'Binary file — no text diff. Showing the current version.': '二进制文件，无法显示差异。下面显示的是当前版本。',
     'Team template': '团队模板',
     'No template (set the agents yourself)': '不用模板（自己配置 agent）',

@@ -1126,6 +1126,14 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
   var wfFeedback = draft?['wf_feedback'] as bool? ?? true;
   var wfHuman = draft?['wf_human'] as bool? ?? true;
   var wfConfine = draft?['wf_confine'] as bool? ?? true;
+  // Compute on a server over SSH (backend shared/remote.ts): a Host from ~/.ssh/config
+  var remoteHost = draft?['remote_host'] as String? ?? '';
+  var sshHosts = <String>[];
+  String? remoteTest;
+  var remoteTesting = false;
+  try {
+    sshHosts = [for (final h in ((await app.post('remote/hosts', {})) as Map)['hosts'] as List? ?? const []) '$h'];
+  } catch (_) {}
   final skills = <String>{for (final x in (draft?['skills'] as List? ?? const [])) '$x'};
   var goalHint = 'What should the team achieve?';
   var skillList = <Map<String, dynamic>>[];
@@ -1153,6 +1161,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
     'wf_feedback': wfFeedback,
     'wf_human': wfHuman,
     'wf_confine': wfConfine,
+    'remote_host': remoteHost,
     'skills': skills.toList(),
     'agents': [for (final a in agents) a.toDraft()],
     'template': template,
@@ -1526,6 +1535,68 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
               title: Text(tr(title), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: Text(tr(desc), style: const TextStyle(fontSize: 12)),
             ),
+          if (sshHosts.isNotEmpty) ...[
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: remoteHost.isNotEmpty,
+              onChanged: (v) => update(() {
+                remoteHost = v == true ? sshHosts.first : '';
+                remoteTest = null;
+                changed();
+              }),
+              title: Text(tr('Compute on a server (SSH)'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                tr('Data downloads and analyses run on the server (more cores and memory, and its network); scripts stay in the project, results and figures come back. Uses a Host from ~/.ssh/config with key login.'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+            if (remoteHost.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 40, bottom: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 200,
+                      child: boxed(
+                        ctx,
+                        Pick<String>(
+                          value: remoteHost,
+                          items: [for (final h in sshHosts) (h, h)],
+                          onChanged: (v) => update(() {
+                            remoteHost = v ?? remoteHost;
+                            remoteTest = null;
+                            changed();
+                          }),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: remoteTesting
+                          ? null
+                          : () async {
+                              update(() => remoteTesting = true);
+                              try {
+                                final r = await app.post('remote/test', {'host': remoteHost}) as Map;
+                                update(() => remoteTest = '${r['ok'] == true ? '✓' : '✗'} ${r['message']}\n${r['details'] ?? ''}'.trim());
+                              } catch (e) {
+                                update(() => remoteTest = '✗ $e');
+                              } finally {
+                                update(() => remoteTesting = false);
+                              }
+                            },
+                      child: Text(remoteTesting ? tr('Testing…') : tr('Test connection')),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(remoteTest ?? '', style: TextStyle(fontSize: 11.5, color: Theme.of(ctx).hintColor), maxLines: 4),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       );
     },
@@ -1591,6 +1662,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
           'human_release': wfHuman,
           'confine': wfConfine,
         },
+        if (remoteHost.isNotEmpty) 'remote': {'host': remoteHost},
       });
       app.saveDraft(draftKey, '');
       app.toast(tr('Team started: {id}', {'id': ((r as Map?)?['data'] as Map?)?['session_id'] ?? name.text.trim()}), ToastKind.ok);

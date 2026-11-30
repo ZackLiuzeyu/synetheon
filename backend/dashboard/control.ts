@@ -10,6 +10,7 @@
 
 import { isReviewerRole } from "../shared/roles.ts";
 import * as path from "node:path";
+import { sshHosts, validRemote, defaultRemoteDir, installRemoteTools, remoteBriefing, type RemoteConfig } from "../shared/remote.ts";
 import { aggregateReviews, decisionKey, REVIEW_CATEGORY } from "../shared/reviews.ts";
 import { listJournals } from "../shared/journals.ts";
 import type { BrokerClient } from "../shared/broker-client.ts";
@@ -392,6 +393,26 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  // ---- Compute on a server (SSH) ----
+
+  async "remote/hosts"() {
+    return { hosts: sshHosts() };
+  },
+
+  /** Check a server: login works without a password, and what it offers (cores, memory, R, Python). */
+  async "remote/test"(_ctx, body) {
+    const host = str(body, "host").trim();
+    if (!sshHosts().includes(host)) throw new ApiError(`"${host}" is not a Host in ~/.ssh/config`);
+    const probe = "echo __OK__; hostname; nproc; free -g 2>/dev/null | awk '/Mem:/{print $2\" GB RAM\"}'; which Rscript python3 2>/dev/null; Rscript -e 'cat(R.version.string)' 2>/dev/null";
+    const r = await runCapture(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ControlPath=none", host, probe], process.cwd(), 45_000);
+    const ok = r.code === 0 && r.out.includes("__OK__");
+    return {
+      ok,
+      message: ok ? `${host}: connected` : r.code === null ? `${host}: no answer within 45 s` : `${host}: ${(r.err || r.out).trim().split("\n").pop() ?? "failed"}`,
+      details: r.out.replace("__OK__\n", "").trim(),
+    };
+  },
+
   // ---- Agent CLIs (agent type "custom") ----
 
   async "clis/list"() {
@@ -613,9 +634,16 @@ const handlers: Record<string, Handler> = {
     // No goal language but Chinese tasks or session name (a research template): still Chinese
     const teamText = [sessionName, ...body.agents.map((a) => (a && typeof a === "object" ? String((a as Body).initial_task ?? "") : ""))].join(" ");
     const extraLang = !languageRule(goal) ? languageRule(teamText) : null;
+    // Compute on a server: its scripts go into the project before any agent starts
+    let remote: RemoteConfig | null = null;
+    try {
+      remote = body.remote ? validRemote({ dir: defaultRemoteDir(sessionName, projectDir), ...(body.remote as object) }) : null;
+    } catch (e) { throw new ApiError(e instanceof Error ? e.message : String(e)); }
+    if (remote) installRemoteTools(projectDir, remote);
+    const remoteText = remote ? remoteBriefing(remote) : "";
     const agents = body.agents.map((a, i) => {
       const cfg = parseAgentConfig(a, i);
-      const task = [extraLang, preamble, cfg.initial_task ? `YOUR TASK:\n${cfg.initial_task}` : ""].filter(Boolean).join("\n\n");
+      const task = [extraLang, preamble, remoteText, cfg.initial_task ? `YOUR TASK:\n${cfg.initial_task}` : ""].filter(Boolean).join("\n\n");
       if (!task) throw new ApiError(`Agent ${i + 1}: give the team a goal or the agent a task`);
       return { ...cfg, initial_task: task };
     });
@@ -632,7 +660,7 @@ const handlers: Record<string, Handler> = {
       ? (body.plan as Body[]).filter((p) => typeof p?.label === "string" && (p.label as string).trim())
           .map((p) => ({ label: (p.label as string).trim(), ...(typeof p.agent_name === "string" && p.agent_name ? { agent_name: p.agent_name } : {}) }))
       : [];
-    return await exclusive(`team:${projectDir}`, () => tool("create_team", {
+    const created = await exclusive(`team:${projectDir}`, () => tool("create_team", {
       project_dir: projectDir,
       session_name: sessionName,
       agents,
@@ -641,6 +669,9 @@ const handlers: Record<string, Handler> = {
       confine: workflow.confine !== false,
       ...(skills.length ? { skills } : {}),
     }));
+    const createdId = (created as { data?: { session_id?: string } }).data?.session_id;
+    if (remote && createdId) await ctx.broker.updateSession({ id: createdId, config_patch: { remote } });
+    return created;
   },
 
   async "agents/add"(ctx, body) {
@@ -649,7 +680,9 @@ const handlers: Record<string, Handler> = {
     const parsed = parseAgentConfig(body, 0);
     if (!parsed.initial_task) throw new ApiError("initial_task is required");
     const lang = languageRule(parsed.initial_task);
-    const cfg = lang ? { ...parsed, initial_task: `${lang}\n\n${parsed.initial_task}` } : parsed;
+    const remoteCfg = (() => { try { return validRemote(safeJsonParse<Record<string, unknown>>(session.config, {}).remote); } catch { return null; } })();
+    const prefix = [lang, remoteCfg ? remoteBriefing(remoteCfg) : null].filter(Boolean).join("\n\n");
+    const cfg = prefix ? { ...parsed, initial_task: `${prefix}\n\n${parsed.initial_task}` } : parsed;
     const slots = await ctx.broker.listSlots(session.id);
     if (slots.some((s) => s.task_state !== "released" && s.display_name?.toLowerCase() === cfg.name.toLowerCase())) {
       throw new ApiError(`An agent named "${cfg.name}" is already in the session`);
