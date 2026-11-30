@@ -55,6 +55,10 @@ async function runTurn(threadId: string, turnId: string, text: string): Promise<
   if (text.includes("SCENARIO:fail")) {
     status = "failed";
     error = { message: "boom: simulated model error" };
+  } else if (text.includes("SCENARIO:usagelimit") || process.env.FAKE_CODEX_USAGE_LIMITED === "1") {
+    // The person's ChatGPT plan ran out (the message Codex 0.15x sends)
+    status = "failed";
+    error = { message: "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:32 PM.", codexErrorInfo: "usageLimitExceeded" };
   } else if (text.includes("SCENARIO:permissions")) {
     await ask("item/permissions/requestApproval", {
       threadId, turnId, itemId: "item_perm", cwd: process.cwd(), startedAtMs: now, reason: "needs /tmp",

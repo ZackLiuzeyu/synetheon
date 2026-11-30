@@ -41,6 +41,7 @@ import { getTeamStatus, formatTeamStatusForDisplay } from "./progress.ts";
 import { checkGuardrails, enforceGuardrails } from "./guardrails.ts";
 import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
+import { providerLimitOf, limitResumeAt, type ProviderLimit } from "./provider-limits.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
 import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool } from "./activity.ts";
@@ -265,6 +266,12 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
     state.driver.onEvent((event) => {
       live.claude(event as Record<string, any>);
       if ((event as { type?: string }).type !== "stream_event") recorder.push(...claudeActivity(event as Record<string, any>, tools));
+      // The person's plan ran out (Claude, agy and API agents report it as an error result)
+      const e = event as { type?: string; is_error?: boolean; result?: unknown; error?: unknown };
+      if (e.type === "result" && e.is_error) {
+        const limit = providerLimitOf(`${typeof e.result === "string" ? e.result : ""} ${typeof e.error === "string" ? e.error : JSON.stringify(e.error ?? "")}`, agentVendor(sessionId, slotId));
+        if (limit) void onProviderLimit(sessionId, slotId, limit, brokerClient, recorder);
+      }
     }, { replay: true });
     state.driver.onPermissionRequest(async (req) => {
       if (isTeamTool(req.toolName)) return { behavior: "allow" };
@@ -313,6 +320,13 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
       if (method === "item/completed" && params.item) items.delete((params.item as { id?: string }).id ?? "");
       live.codex(method, params as Record<string, any>);
       recorder.push(...codexActivity(method, params as Record<string, any>));
+      // The person's ChatGPT plan ran out: every turn fails the same way until it resets
+      const turn = (params as { turn?: { status?: string; error?: { message?: string; codexErrorInfo?: string } } }).turn;
+      if (method === "turn/completed" && turn?.status === "failed") {
+        const text = `${turn.error?.message ?? ""} ${turn.error?.codexErrorInfo ?? ""}`;
+        const limit = providerLimitOf(text, "Codex");
+        if (limit) void onProviderLimit(sessionId, slotId, limit, brokerClient, recorder);
+      }
     });
     state.driver.onApprovalRequest(async ({ kind, params }) => {
       // Q&A mode runs Codex with "untrusted": reads go through, anything else is refused
@@ -1976,9 +1990,85 @@ let conflictTimer: ReturnType<typeof setInterval> | null = null;
 let loopsStarted = false;
 const USAGE_LIMIT_CHECK_MS = Number(process.env.MULTIAGENTS_LIMIT_CHECK_MS) || 10_000;
 
+// --- The person's own plan ran out (provider usage limits) ----------------------------
+
+/** Slots paused for a provider limit, by this host: slot id → when to resume (epoch ms) */
+const limitedSlots = new Map<number, number>();
+
+function agentVendor(sessionId: string, slotId: number): string {
+  const state = activeDrivers.get(sessionId, slotId);
+  return state?.kind === "codex" ? "Codex" : "Claude";
+}
+
+/**
+ * An agent's CLI refuses turns because the person's subscription hit its limit. Retrying only
+ * fails again, so: pause the agent (no more deliveries or turns), release its file locks, tell
+ * the person and the team (the reviewer can reassign its work), and resume it at the reset time.
+ */
+async function onProviderLimit(sessionId: string, slotId: number, limit: ProviderLimit, brokerClient: BrokerClient, recorder?: ActivityRecorder): Promise<void> {
+  if (limitedSlots.has(slotId)) return;
+  const resumeAt = limitResumeAt(limit);
+  limitedSlots.set(slotId, resumeAt);
+  try {
+    const slot = await brokerClient.getSlot(slotId);
+    if (!slot) return;
+    const name = slot.display_name ?? `Slot ${slotId}`;
+    // The real CLI name, not a guess from the driver kind (agy and API agents run as "claude" drivers)
+    const vendor = slot.agent_type === "codex" ? "Codex" : slot.agent_type === "gemini" ? "Gemini (Antigravity)" : slot.agent_type === "api" ? "The API provider" : "Claude";
+    const reason = limit.message.replace(/^(Codex|Claude|Gemini)\b/, vendor);
+    log(LOG_PREFIX, `${name}: ${reason} — pausing until ${new Date(resumeAt).toISOString()}`);
+    await pauseAgent(sessionId, slot, brokerClient);
+    await brokerClient.updateSlot({ id: slotId, context_patch: { provider_limit: reason, provider_limit_until: resumeAt } });
+    recorder?.push({ kind: "error", title: `Paused: ${reason}`, detail: "The agent resumes by itself when the limit resets; its messages wait for it." });
+    // Its locks would block teammates until they expire
+    for (const lock of await brokerClient.listFileLocks(sessionId).catch(() => [])) {
+      if (lock.held_by_slot === slotId) {
+        await brokerClient.releaseFile({ session_id: sessionId, peer_id: lock.held_by_peer, file_path: lock.file_path }).catch(() => {});
+      }
+    }
+    const until = new Date(resumeAt);
+    const hm = `${String(until.getHours()).padStart(2, "0")}:${String(until.getMinutes()).padStart(2, "0")}`;
+    const text = `${name} is paused: ${reason}. It resumes by itself around ${hm}; messages to it wait until then. ` +
+      `Its file locks were released. Reviewer/lead: reassign its urgent work to a teammate, or wait for it.`;
+    await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
+    await broadcastToTeam(sessionId, text, brokerClient).catch(() => {});
+    pendingEvents.push({ type: "limit_reached", severity: "warning", slotId, sessionId, message: `${name} paused: ${reason}` });
+  } catch (err) {
+    log(LOG_PREFIX, `Provider limit handling failed for slot ${slotId}: ${err}`);
+  }
+}
+
+/** Resume agents whose provider limit has reset (also ones paused before a restart: the snapshot keeps the time). */
+async function resumeLimitedAgents(brokerClient: BrokerClient): Promise<void> {
+  const now = Date.now();
+  for (const session of await brokerClient.listSessions().catch(() => [])) {
+    if (session.status === "archived") continue;
+    for (const slot of await brokerClient.listSlots(session.id).catch(() => [])) {
+      const snap = safeJsonParse<Record<string, unknown>>(slot.context_snapshot, {});
+      const until = Number(snap.provider_limit_until);
+      if (!Number.isFinite(until) || until <= 0 || until > now) continue;
+      limitedSlots.delete(slot.id);
+      await brokerClient.updateSlot({ id: slot.id, context_patch: { provider_limit: null, provider_limit_until: null } });
+      const paused = slot.paused === true || (slot.paused as unknown as number) === 1;
+      if (!paused || slot.task_state === "released") continue;
+      const r = await controlSession(session.id, "resume_agent", brokerClient, String(slot.id)).catch(() => null);
+      const name = slot.display_name ?? `Slot ${slot.id}`;
+      log(LOG_PREFIX, `${name}: provider limit reset — ${r?.status === "error" ? `resume failed: ${r.message}` : "resumed"}`);
+      if (r?.status !== "error") {
+        const text = `${name}'s usage limit has reset; it is working again and reads the messages that waited for it.`;
+        await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: session.id }).catch(() => {});
+        await broadcastToTeam(session.id, text, brokerClient).catch(() => {});
+      }
+    }
+  }
+}
+
 export function startBackgroundLoops(brokerClient: BrokerClient): void {
   if (loopsStarted) return;
   loopsStarted = true;
+
+  // Agents paused because the person's plan ran out come back when it resets
+  setInterval(() => { resumeLimitedAgents(brokerClient).catch(() => {}); }, 60_000);
 
   // Guardrail check loop
   guardrailTimer = setInterval(async () => {
