@@ -132,6 +132,16 @@ async function runTurn(msg: any): Promise<void> {
     process.exit(3);
   }
 
+  // The person's plan ran out: Claude CLI answers with a one-line notice as a "successful" turn
+  if (text.includes("SCENARIO:claudelimit")) {
+    const notice = "You've hit your 5-hour limit · resets 2:10pm (Asia/Shanghai)";
+    out({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: notice }] } });
+    out({ type: "result", subtype: "success", is_error: false, num_turns: turns, session_id: sessionId, total_cost_usd: 0, duration_ms: 5, result: notice, usage: { input_tokens: 0, output_tokens: 0 } });
+    inTurn = false;
+    void pump();
+    return;
+  }
+
   const summary = `done: ${text}${absorbed.length > 0 ? ` | absorbed:${absorbed.map((m) => contentText(m.message)).join("|")}` : ""}`;
   absorbed = [];
   out({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: summary }] } });

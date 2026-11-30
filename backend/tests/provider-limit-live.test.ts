@@ -76,7 +76,8 @@ test("a Codex agent out of plan is paused once, the person and the team are told
     return snap.provider_limit ? { ...w, snap } : null;
   }, 30_000);
   expect(writer.paused === true || writer.paused === 1).toBe(true);
-  expect(writer.snap.provider_limit).toContain("Codex usage limit reached — resumes at 14:32");
+  // "14:32" today, or "<month>/<day> 14:32" once that time has passed
+  expect(writer.snap.provider_limit).toMatch(/^Codex usage limit reached — resumes at (\d+\/\d+ )?14:32$/);
   // (bun test runs in UTC; the dashboard computed the reset in its local time, as the message shows)
   expect(writer.snap.provider_limit_until).toBeGreaterThan(Date.now());
 
@@ -90,4 +91,23 @@ test("a Codex agent out of plan is paused once, the person and the team are told
   const items = (await (await fetch(`${DASHBOARD_URL}/api/activity?session_id=${encodeURIComponent(sid)}&slot_id=${writer.id}&limit=500`)).json()).result
     .filter((i: any) => i.slot_id === writer.id && i.title === "Turn failed");
   expect(items.length).toBeLessThanOrEqual(1);
+}, 60_000);
+
+test("a Claude agent whose 5-hour limit is reached (a 'successful' one-line reply) is paused too", async () => {
+  const r = await api("team/create", {
+    project_dir: path.join(tmpDir, "proj"), session_name: "Claude limit", workflow: { confine: false },
+    agents: [{ agent_type: "claude", name: "Editor2", role: "Chief Editor (Reviewer)", initial_task: "Review. SCENARIO:claudelimit" }],
+  });
+  expect(r.ok).toBe(true);
+  const sid = r.result.data.session_id;
+  const ed = await waitFor(async () => {
+    const slots = await broker("/slots/list", { session_id: sid });
+    const e = slots.find((s: any) => s.display_name === "Editor2");
+    const snap = JSON.parse(e?.context_snapshot ?? "{}");
+    return snap.provider_limit ? { ...e, snap } : null;
+  }, 30_000);
+  expect(ed.paused === true || ed.paused === 1).toBe(true);
+  expect(ed.snap.provider_limit).toMatch(/^Claude usage limit reached — resumes at (\d+\/\d+ )?14:10$/);
+  const log = await broker("/message-log", { session_id: sid, limit: 50 });
+  expect(log.some((m: any) => m.to_id === "human" && /Editor2 is paused: Claude usage limit/.test(m.text))).toBe(true);
 }, 60_000);

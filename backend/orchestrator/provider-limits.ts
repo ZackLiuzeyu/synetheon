@@ -18,7 +18,7 @@ export interface ProviderLimit {
 /** Usage-limit wording of the CLIs (not ordinary errors, which are retried as before). */
 const LIMIT_RE = new RegExp([
   "usage ?limit",                 // Codex "You've hit your usage limit", usageLimitExceeded
-  "hit your limit",               // Claude "You've hit your limit · resets 3pm"
+  "hit your (?:[\\w-]+ )?limit",  // Claude "You've hit your limit · resets 3pm", "hit your 5-hour limit"
   "limit reached",                // Claude "5-hour limit reached", "Claude AI usage limit reached"
   "rate[_ ]?limit(ed)? exceeded",
   "quota (exceeded|exhausted)",   // Gemini / agy

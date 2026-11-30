@@ -266,10 +266,15 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
     state.driver.onEvent((event) => {
       live.claude(event as Record<string, any>);
       if ((event as { type?: string }).type !== "stream_event") recorder.push(...claudeActivity(event as Record<string, any>, tools));
-      // The person's plan ran out (Claude, agy and API agents report it as an error result)
+      // The person's plan ran out. Claude CLI reports it as a normal one-line reply ("You've hit
+      // your 5-hour limit · resets 2:10pm", turn "success"); agy and API agents as an error result.
       const e = event as { type?: string; is_error?: boolean; result?: unknown; error?: unknown };
-      if (e.type === "result" && e.is_error) {
-        const limit = providerLimitOf(`${typeof e.result === "string" ? e.result : ""} ${typeof e.error === "string" ? e.error : JSON.stringify(e.error ?? "")}`, agentVendor(sessionId, slotId));
+      if (e.type === "result") {
+        const result = typeof e.result === "string" ? e.result : "";
+        const text = e.is_error
+          ? `${result} ${typeof e.error === "string" ? e.error : JSON.stringify(e.error ?? "")}`
+          : result.length <= 300 ? result : "";   // a short notice, not an agent's own text about limits
+        const limit = text ? providerLimitOf(text, agentVendor(sessionId, slotId)) : null;
         if (limit) void onProviderLimit(sessionId, slotId, limit, brokerClient, recorder);
       }
     }, { replay: true });

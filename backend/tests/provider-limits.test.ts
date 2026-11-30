@@ -28,6 +28,10 @@ describe("usage limits", () => {
     expect(limitResumeAt(g, now.getTime())).toBe(now.getTime() + DEFAULT_LIMIT_WAIT_MS);
   });
 
+  test("Claude's 5-hour limit as seen live (a normal reply)", () => {
+    expect(providerLimitOf("You've hit your 5-hour limit · resets 2:10pm (Asia/Shanghai)", "Claude", now)).toEqual({ message: "Claude usage limit reached — resumes at 14:10", resumeAt: at(14, 10) });
+  });
+
   test("ordinary errors are not limits", () => {
     for (const e of ["Turn failed: tool exited with code 1", "ENOENT: no such file", "stream disconnected before completion", "model not found", null, ""]) {
       expect(providerLimitOf(e, "Codex", now)).toBeNull();
