@@ -89,3 +89,13 @@ function clock(d: Date, now: Date): string {
 export function limitResumeAt(limit: ProviderLimit, now = Date.now()): number {
   return limit.resumeAt ?? now + DEFAULT_LIMIT_WAIT_MS;
 }
+
+/**
+ * When the CLI's error gave no reset time: the plan windows (plan-usage.ts) say when the
+ * exhausted one resets. A window at ≥ 99 % is exhausted; with several, the agent waits for the
+ * last of them. Null when no window is exhausted or none has a reset time.
+ */
+export function resetFromWindows(windows: Array<{ usedPercent: number | null; resetsAt: number | null }>, now = Date.now()): number | null {
+  const exhausted = windows.filter((w) => (w.usedPercent ?? 0) >= 99 && w.resetsAt !== null && w.resetsAt > now);
+  return exhausted.length ? Math.max(...exhausted.map((w) => w.resetsAt!)) : null;
+}

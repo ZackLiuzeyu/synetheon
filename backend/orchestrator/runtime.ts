@@ -41,7 +41,8 @@ import { getTeamStatus, formatTeamStatusForDisplay } from "./progress.ts";
 import { checkGuardrails, enforceGuardrails } from "./guardrails.ts";
 import { handleAgentCrash, clearAllCrashHistory } from "./recovery.ts";
 import { controlSession, broadcastToTeam, resolveTarget, pauseAgent } from "./session-control.ts";
-import { providerLimitOf, limitResumeAt, type ProviderLimit } from "./provider-limits.ts";
+import { providerLimitOf, limitResumeAt, resetFromWindows, type ProviderLimit } from "./provider-limits.ts";
+import { getPlanUsage } from "./plan-usage.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, stuckToolVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
 import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool } from "./activity.ts";
@@ -304,6 +305,7 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
           : result.length <= 300 ? result : "";   // a short notice, not an agent's own text about limits
         const limit = text ? providerLimitOf(text, agentVendor(sessionId, slotId)) : null;
         if (limit) void onProviderLimit(sessionId, slotId, limit, brokerClient, recorder);
+        else if (!e.is_error) noteTurnSucceeded(sessionId, slotId, brokerClient);
       }
     }, { replay: true });
     state.driver.onPermissionRequest(async (req) => {
@@ -359,6 +361,8 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
         const text = `${turn.error?.message ?? ""} ${turn.error?.codexErrorInfo ?? ""}`;
         const limit = providerLimitOf(text, "Codex");
         if (limit) void onProviderLimit(sessionId, slotId, limit, brokerClient, recorder);
+      } else if (method === "turn/completed" && turn?.status === "completed") {
+        noteTurnSucceeded(sessionId, slotId, brokerClient);
       }
     });
     state.driver.onApprovalRequest(async ({ kind, params }) => {
@@ -2027,6 +2031,22 @@ const USAGE_LIMIT_CHECK_MS = Number(process.env.MULTIAGENTS_LIMIT_CHECK_MS) || 1
 
 /** Slots paused for a provider limit, by this host: slot id → when to resume (epoch ms) */
 const limitedSlots = new Map<number, number>();
+/** Told the person and the team once per limit episode; a retry that fails again pauses quietly */
+const limitNoticeSent = new Set<number>();
+/** Resumed after a limit: "working again" is announced only once a turn succeeds */
+const limitRecovering = new Set<number>();
+
+/** A turn of this agent completed normally: if it was recovering from a limit, say it is back. */
+function noteTurnSucceeded(sessionId: string, slotId: number, brokerClient: BrokerClient): void {
+  if (!limitRecovering.delete(slotId)) return;
+  limitNoticeSent.delete(slotId);
+  void (async () => {
+    const slot = await brokerClient.getSlot(slotId).catch(() => null);
+    const text = `${slot?.display_name ?? `Slot ${slotId}`}'s usage limit has reset; it is working again and reads the messages that waited for it.`;
+    await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
+    await broadcastToTeam(sessionId, text, brokerClient).catch(() => {});
+  })();
+}
 
 function agentVendor(sessionId: string, slotId: number): string {
   const state = activeDrivers.get(sessionId, slotId);
@@ -2040,11 +2060,26 @@ function agentVendor(sessionId: string, slotId: number): string {
  */
 async function onProviderLimit(sessionId: string, slotId: number, limit: ProviderLimit, brokerClient: BrokerClient, recorder?: ActivityRecorder): Promise<void> {
   if (limitedSlots.has(slotId)) return;
-  const resumeAt = limitResumeAt(limit);
-  limitedSlots.set(slotId, resumeAt);
+  limitedSlots.set(slotId, Date.now() + 60_000);   // claimed while the reset time is looked up
+  limitRecovering.delete(slotId);
   try {
     const slot = await brokerClient.getSlot(slotId);
     if (!slot) return;
+    // No reset time in the error: the CLI's plan windows say when the exhausted one resets
+    let resumeAt = limit.resumeAt;
+    if (resumeAt === null) {
+      const provider = slot.agent_type === "codex" ? "codex" : slot.agent_type === "claude" ? "claude" : slot.agent_type === "gemini" ? "gemini" : null;
+      if (provider) {
+        const usage = await getPlanUsage({ refresh: true, providers: [provider] }).catch(() => []);
+        resumeAt = resetFromWindows(usage.find((u) => u.provider === provider)?.windows ?? []);
+      }
+      if (resumeAt !== null) {
+        const d = new Date(resumeAt);
+        limit = { ...limit, message: `${limit.message} — resumes at ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, resumeAt };
+      }
+    }
+    resumeAt = limitResumeAt(limit);
+    limitedSlots.set(slotId, resumeAt);
     const name = slot.display_name ?? `Slot ${slotId}`;
     // The real CLI name, not a guess from the driver kind (agy and API agents run as "claude" drivers)
     const vendor = slot.agent_type === "codex" ? "Codex" : slot.agent_type === "gemini" ? "Gemini (Antigravity)" : slot.agent_type === "api" ? "The API provider" : "Claude";
@@ -2063,8 +2098,12 @@ async function onProviderLimit(sessionId: string, slotId: number, limit: Provide
     const hm = `${String(until.getHours()).padStart(2, "0")}:${String(until.getMinutes()).padStart(2, "0")}`;
     const text = `${name} is paused: ${reason}. It resumes by itself around ${hm}; messages to it wait until then. ` +
       `Its file locks were released. Reviewer/lead: reassign its urgent work to a teammate, or wait for it.`;
-    await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
-    await broadcastToTeam(sessionId, text, brokerClient).catch(() => {});
+    // Once per episode: a retry that hits the limit again only moves the time
+    if (!limitNoticeSent.has(slotId)) {
+      limitNoticeSent.add(slotId);
+      await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
+      await broadcastToTeam(sessionId, text, brokerClient).catch(() => {});
+    }
     pendingEvents.push({ type: "limit_reached", severity: "warning", slotId, sessionId, message: `${name} paused: ${reason}` });
   } catch (err) {
     log(LOG_PREFIX, `Provider limit handling failed for slot ${slotId}: ${err}`);
@@ -2086,12 +2125,9 @@ async function resumeLimitedAgents(brokerClient: BrokerClient): Promise<void> {
       if (!paused || slot.task_state === "released") continue;
       const r = await controlSession(session.id, "resume_agent", brokerClient, String(slot.id)).catch(() => null);
       const name = slot.display_name ?? `Slot ${slot.id}`;
-      log(LOG_PREFIX, `${name}: provider limit reset — ${r?.status === "error" ? `resume failed: ${r.message}` : "resumed"}`);
-      if (r?.status !== "error") {
-        const text = `${name}'s usage limit has reset; it is working again and reads the messages that waited for it.`;
-        await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: session.id }).catch(() => {});
-        await broadcastToTeam(session.id, text, brokerClient).catch(() => {});
-      }
+      log(LOG_PREFIX, `${name}: provider limit should have reset — ${r?.status === "error" ? `resume failed: ${r.message}` : "resumed, trying again"}`);
+      // "Working again" is said once a turn actually succeeds (noteTurnSucceeded)
+      if (r?.status !== "error") limitRecovering.add(slot.id);
     }
   }
 }
