@@ -129,6 +129,16 @@ export interface WorkflowOptions {
 }
 
 /** Workflow rules every agent of a web-built team is told up front. */
+/**
+ * The team's working language, from what the person wrote. Agents read English instructions
+ * and drift into English; a Chinese goal or task gets an explicit rule.
+ */
+export function languageRule(text: string): string | null {
+  return /[\u3400-\u9fff]/.test(text)
+    ? "LANGUAGE: 用简体中文交流。发给队友和人的每条消息、set_summary、审核意见（submit_feedback / submit_review / approve 的说明）和交付的文档都用简体中文；代码、标识符、文件名和文献引用保持原样。"
+    : null;
+}
+
 export function workflowInstructions(goal: string, workflow: WorkflowOptions): string {
   const rules: string[] = [];
   if (workflow.require_reviewer_approval) {
@@ -141,6 +151,8 @@ export function workflowInstructions(goal: string, workflow: WorkflowOptions): s
     rules.push("A human makes the final call: after approval, wait. Do not start new work, and do not disconnect until you receive a release message.");
   }
   const parts: string[] = [];
+  const lang = languageRule(goal);
+  if (lang) parts.push(lang);
   if (goal.trim()) parts.push(`TEAM GOAL:\n${goal.trim()}`);
   if (rules.length) parts.push(`WORKFLOW RULES:\n${rules.map((r) => `- ${r}`).join("\n")}`);
   return parts.join("\n\n");
@@ -596,10 +608,14 @@ const handlers: Record<string, Handler> = {
     if (!sessionName) throw new ApiError("session_name is required");
     if (!Array.isArray(body.agents) || body.agents.length === 0) throw new ApiError("Add at least one agent");
     const workflow = (body.workflow ?? {}) as WorkflowOptions;
-    const preamble = workflowInstructions(str(body, "goal", { optional: true }), workflow);
+    const goal = str(body, "goal", { optional: true });
+    const preamble = workflowInstructions(goal, workflow);
+    // No goal language but Chinese tasks or session name (a research template): still Chinese
+    const teamText = [sessionName, ...body.agents.map((a) => (a && typeof a === "object" ? String((a as Body).initial_task ?? "") : ""))].join(" ");
+    const extraLang = !languageRule(goal) ? languageRule(teamText) : null;
     const agents = body.agents.map((a, i) => {
       const cfg = parseAgentConfig(a, i);
-      const task = [preamble, cfg.initial_task ? `YOUR TASK:\n${cfg.initial_task}` : ""].filter(Boolean).join("\n\n");
+      const task = [extraLang, preamble, cfg.initial_task ? `YOUR TASK:\n${cfg.initial_task}` : ""].filter(Boolean).join("\n\n");
       if (!task) throw new ApiError(`Agent ${i + 1}: give the team a goal or the agent a task`);
       return { ...cfg, initial_task: task };
     });
@@ -630,8 +646,10 @@ const handlers: Record<string, Handler> = {
   async "agents/add"(ctx, body) {
     const session = await requireSession(ctx, body);
     if (session.status === "archived") throw new ApiError("The session is archived");
-    const cfg = parseAgentConfig(body, 0);
-    if (!cfg.initial_task) throw new ApiError("initial_task is required");
+    const parsed = parseAgentConfig(body, 0);
+    if (!parsed.initial_task) throw new ApiError("initial_task is required");
+    const lang = languageRule(parsed.initial_task);
+    const cfg = lang ? { ...parsed, initial_task: `${lang}\n\n${parsed.initial_task}` } : parsed;
     const slots = await ctx.broker.listSlots(session.id);
     if (slots.some((s) => s.task_state !== "released" && s.display_name?.toLowerCase() === cfg.name.toLowerCase())) {
       throw new ApiError(`An agent named "${cfg.name}" is already in the session`);

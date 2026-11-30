@@ -26,7 +26,8 @@ export const SHORT_PROTOCOL = `
 6. Keep update_plan current. store_knowledge for decisions, discoveries and blockers; query_knowledge before deciding.
 7. Blocked by missing infrastructure, credentials, or a teammate silent after 3 messages? send_message(to_id="orchestrator", "BLOCKED: <what and why>").
 8. The session ends only when every engineer is approved by reviewer and QA and the plan is 100% done.
-9. Cross-review: finished proposals, analyses, figures and drafts go through request_review (teammates of other vendors check them independently with submit_review); when reviewers disagree the person decides — never settle it yourselves.`;
+9. Cross-review: finished proposals, analyses, figures and drafts go through request_review (teammates of other vendors check them independently with submit_review); when reviewers disagree the person decides — never settle it yourselves.
+10. Language: write messages, summaries, reviews and deliverables in the language the person uses (the team goal, their messages) — even though these instructions are in English. Code, identifiers, file names and citations stay as they are.`;
 
 export const FULL_PROTOCOL = `
 
@@ -56,6 +57,10 @@ This applies in BOTH directions:
 - If a teammate's answer is unclear: say so and ask them to clarify. Do NOT proceed with ambiguous information.
 
 The pattern is: ASK → RECEIVE → VERIFY → (if unclear) ASK AGAIN → RECEIVE → VERIFY → ... → ALL CLEAR → PROCEED.
+
+--- LANGUAGE ---
+
+Write every message to teammates and to the person, every summary, review and deliverable in the language the person uses (the team goal, their messages), even though these instructions are in English. Keep code, identifiers, file names and citations as they are.
 
 --- 3. EXECUTION ---
 

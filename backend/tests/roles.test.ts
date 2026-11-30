@@ -60,3 +60,17 @@ describe("reviewer roles", () => {
     }
   });
 });
+
+describe("team language", async () => {
+  const { languageRule, workflowInstructions } = await import("../dashboard/control.ts");
+  const { SHORT_PROTOCOL } = await import("../adapters/protocol-text.ts");
+  test("a Chinese goal makes the team work in Chinese; an English one adds nothing", () => {
+    expect(languageRule("研究性别与总生存的关系")).toContain("简体中文");
+    expect(languageRule("Study sex and overall survival")).toBeNull();
+    expect(workflowInstructions("研究性别与总生存", {}).startsWith("LANGUAGE:")).toBe(true);
+    expect(workflowInstructions("Study survival", {})).not.toContain("LANGUAGE");
+  });
+  test("every agent's protocol says to follow the person's language", () => {
+    expect(SHORT_PROTOCOL).toContain("language the person uses");
+  });
+});
