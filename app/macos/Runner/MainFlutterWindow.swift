@@ -24,6 +24,8 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    PushBridge.shared.attach(flutterViewController.engine.binaryMessenger)
+
     // Typeface choices: only families this Mac can actually draw (downloadable fonts that were
     // never downloaded are not offered)
     let fonts = FlutterMethodChannel(name: "synetheon/fonts", binaryMessenger: flutterViewController.engine.binaryMessenger)

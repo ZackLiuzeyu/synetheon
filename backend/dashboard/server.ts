@@ -12,6 +12,7 @@
 //   multiagents web [session-id]
 // ============================================================================
 
+import { startPushWatcher } from "../shared/push.ts";
 import { serveWebApp } from "./share.ts";
 import { fileURLToPath } from "node:url";
 import { aggregateReviews, isReviewEntry, type Review } from "../shared/reviews.ts";
@@ -553,6 +554,9 @@ const server = Bun.serve({
     },
   },
 });
+
+// Alerts to the person's iPhone or Mac (APNs), once a key and a device are set up
+startPushWatcher(broker);
 
 // Start the broker if needed (as the orchestrator does) and the supervision
 // loops for the agents this dashboard launches

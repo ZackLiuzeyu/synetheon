@@ -8,6 +8,7 @@
 // records (messages, plan, knowledge, locks, guardrails) go to the broker.
 // ============================================================================
 
+import { loadConfig as loadPushConfig, saveConfig as savePushConfig, loadDevices, registerDevice, unregisterDevice, pushToAll } from "../shared/push.ts";
 import { shareStatus, shareStart, shareStop } from "./share.ts";
 import { setupStatus, setupTest, isToolId } from "../shared/setup.ts";
 import { isReviewerRole } from "../shared/roles.ts";
@@ -393,6 +394,60 @@ const handlers: Record<string, Handler> = {
     } catch (e) {
       throw new ApiError(e instanceof Error ? e.message : String(e), 502);
     }
+  },
+
+  // ---- Push notifications (APNs) to the person's iPhone or Mac ----
+
+  async "push/status"() {
+    const c = loadPushConfig();
+    return {
+      configured: !!c,
+      team_id: c?.team_id ?? null,
+      key_id: c?.key_id ?? null,
+      bundle_id: c?.bundle_id ?? null,
+      devices: loadDevices().map((d) => ({ ...d, token: `${d.token.slice(0, 6)}…${d.token.slice(-4)}` })),
+    };
+  },
+
+  async "push/config"(_ctx, body) {
+    try {
+      const c = savePushConfig({
+        team_id: str(body, "team_id", { optional: true }).trim().toUpperCase() || undefined,
+        key_id: str(body, "key_id", { optional: true }).trim().toUpperCase() || undefined,
+        key: str(body, "key", { optional: true, allowEmpty: true }).trim() || undefined,
+        bundle_id: str(body, "bundle_id", { optional: true }).trim() || undefined,
+      });
+      return { message: "Saved", team_id: c.team_id, key_id: c.key_id, bundle_id: c.bundle_id };
+    } catch (e) {
+      throw new ApiError(e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  async "push/register"(_ctx, body) {
+    const platform = str(body, "platform") === "macos" ? "macos" : "ios";
+    const env = str(body, "env", { optional: true }) === "development" ? "development" : "production";
+    const lang = str(body, "lang", { optional: true }) === "en" ? "en" : "zh";
+    try {
+      registerDevice({ token: str(body, "token").trim(), platform, env, lang, name: str(body, "name", { optional: true }).trim() || platform });
+    } catch (e) {
+      throw new ApiError(e instanceof Error ? e.message : String(e));
+    }
+    return { message: "Registered" };
+  },
+
+  async "push/unregister"(_ctx, body) {
+    unregisterDevice(str(body, "token"));
+    return { message: "Removed" };
+  },
+
+  async "push/test"() {
+    if (!loadPushConfig()) throw new ApiError("Set up the APNs key first");
+    const results = await pushToAll(
+      { zh: { title: "智谕", body: "推送已接通：需要你批准或拍板时，会在这里提醒你。" }, en: { title: "Synetheon", body: "Push works: you will be alerted here when a decision is yours." } },
+      { kind: "test" },
+    );
+    if (!results.length) throw new ApiError("No device is registered yet — open the app on your iPhone or Mac once");
+    return { results };
   },
 
   // ---- Watch from anywhere: LAN link, public tunnel ----

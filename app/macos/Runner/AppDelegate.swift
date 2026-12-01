@@ -24,6 +24,17 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  // Push (APNs): the device token goes to Flutter, which registers it with the backend.
+  // Without the aps-environment entitlement (no push-enabled provisioning profile yet) macOS
+  // reports a failure instead, and Settings says what is missing.
+  override func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    PushBridge.shared.token(deviceToken)
+  }
+
+  override func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    PushBridge.shared.failed(error)
+  }
+
   @objc func showMainWindow(_ sender: Any?) {
     guard let window = mainFlutterWindow else { return }
     window.makeKeyAndOrderFront(nil)
@@ -39,5 +50,38 @@ class AppDelegate: FlutterAppDelegate {
     show.target = self
     windowMenu.insertItem(show, at: 1)
     windowMenu.insertItem(NSMenuItem.separator(), at: 2)
+  }
+}
+
+/// The bridge between APNs registration and Flutter (channel "synetheon/push").
+final class PushBridge {
+  static let shared = PushBridge()
+  var channel: FlutterMethodChannel?
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let c = FlutterMethodChannel(name: "synetheon/push", binaryMessenger: messenger)
+    c.setMethodCallHandler { call, result in
+      if call.method == "register" {
+        NSApplication.shared.registerForRemoteNotifications()
+        result(nil)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    channel = c
+  }
+
+  func token(_ data: Data) {
+    let hex = data.map { String(format: "%02x", $0) }.joined()
+    #if DEBUG
+    let env = "development"
+    #else
+    let env = "production"
+    #endif
+    channel?.invokeMethod("token", arguments: ["token": hex, "env": env, "platform": "macos", "name": Host.current().localizedName ?? "Mac"])
+  }
+
+  func failed(_ error: Error) {
+    channel?.invokeMethod("error", arguments: error.localizedDescription)
   }
 }

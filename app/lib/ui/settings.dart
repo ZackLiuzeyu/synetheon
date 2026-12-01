@@ -408,6 +408,11 @@ class _Display extends StatelessWidget {
         ),
       ),
       SettingGroup(
+        title: 'Push to iPhone and Mac',
+        note: 'Through Apple Push Notification service: approvals and messages to you reach your devices even when the app is closed.',
+        child: _PushSettings(app: app),
+      ),
+      SettingGroup(
         title: 'Top bar',
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -696,6 +701,147 @@ class _About extends StatelessWidget {
             applicationIcon: Padding(padding: const EdgeInsets.all(8), child: Image.asset('assets/logo.png', width: 48, height: 48)),
             applicationLegalese: '© 2026 上海谱纳创思科技有限公司\nShanghai Punovia Technology Co., Ltd.',
           ),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _PushSettings extends StatefulWidget {
+  const _PushSettings({required this.app});
+  final AppController app;
+  @override
+  State<_PushSettings> createState() => _PushSettingsState();
+}
+
+class _PushSettingsState extends State<_PushSettings> {
+  AppController get app => widget.app;
+  Map<String, dynamic>? st;
+  final team = TextEditingController(text: 'M2TQK4C32H');
+  final keyId = TextEditingController();
+  final bundle = TextEditingController(text: 'com.punovia.synetheon');
+  String? keyText, keyName, msg;
+  bool busy = false, msgOk = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (app.api == null) return;
+    try {
+      final r = ((await app.api!.post('push/status', {})) as Map).cast<String, dynamic>();
+      setState(() {
+        st = r;
+        if (r['team_id'] != null) team.text = r['team_id'] as String;
+        if (r['key_id'] != null) keyId.text = r['key_id'] as String;
+        if (r['bundle_id'] != null) bundle.text = r['bundle_id'] as String;
+      });
+    } catch (e) {
+      setState(() => msg = '$e');
+    }
+  }
+
+  Future<void> _do(String what, Future<void> Function() f) async {
+    setState(() {
+      busy = true;
+      msg = null;
+    });
+    try {
+      await f();
+      msgOk = true;
+      msg = tr(what);
+    } catch (e) {
+      msgOk = false;
+      msg = '$e'.replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() => busy = false);
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final configured = st?['configured'] == true;
+    final devices = ((st?['devices'] as List?) ?? const []).cast<Map>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(configured ? Icons.check_circle_outline_rounded : Icons.info_outline_rounded, size: 18, color: configured ? Palette.green : theme.hintColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                configured
+                    ? tr('APNs key set · {n} device(s) registered', {'n': devices.length})
+                    : tr('Needs an APNs key from your Apple Developer account (see below).'),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        FieldRow('Team ID', TextField(controller: team, decoration: dec('M2TQK4C32H'))),
+        FieldRow('Key ID', TextField(controller: keyId, decoration: dec('ABCDE12345'))),
+        FieldRow(
+          'APNs key (.p8)',
+          Row(
+            children: [
+              Expanded(child: Text(keyName ?? (configured ? tr('saved') : tr('none')), style: TextStyle(color: theme.hintColor))),
+              OutlinedButton(
+                onPressed: () async {
+                  final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: 'p8', extensions: ['p8'])]);
+                  if (f == null) return;
+                  final t = await f.readAsString();
+                  setState(() {
+                    keyText = t;
+                    keyName = f.name;
+                  });
+                },
+                child: Text(tr('Choose…')),
+              ),
+            ],
+          ),
+        ),
+        FieldRow('Bundle ID', TextField(controller: bundle, decoration: dec('com.punovia.synetheon'))),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () => _do('Saved', () async {
+                      await app.api!.post('push/config', {'team_id': team.text, 'key_id': keyId.text, 'bundle_id': bundle.text, if (keyText != null) 'key': keyText});
+                    }),
+              child: Text(tr('Save')),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.notifications_active_outlined, size: 16),
+              label: Text(tr('Send a test push')),
+              onPressed: busy || !configured ? null : () => _do('Sent — check your devices', () async => app.api!.post('push/test', {})),
+            ),
+          ],
+        ),
+        if (msg != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(msg!, style: TextStyle(fontSize: 12.5, color: msgOk ? Palette.green : theme.colorScheme.error))),
+        const SizedBox(height: 12),
+        Text(tr('Devices'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        const SizedBox(height: 4),
+        if (devices.isEmpty)
+          Text(tr('None yet. Each iPhone or Mac registers itself when the app opens with push allowed.'), style: TextStyle(fontSize: 12, color: theme.hintColor))
+        else
+          for (final d in devices)
+            Text('${d['name']} · ${d['platform']} · ${d['env']} · ${d['token']}', style: const TextStyle(fontSize: 12, fontFamily: 'Menlo')),
+        const SizedBox(height: 6),
+        Text(
+          tr('This device: {s}', {'s': app.push.status == null ? tr('not registered') : app.push.status == 'registered' ? tr('registered') : app.push.status!}),
+          style: TextStyle(fontSize: 12, color: theme.hintColor),
         ),
       ],
     );

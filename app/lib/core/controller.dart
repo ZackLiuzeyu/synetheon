@@ -12,6 +12,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'api.dart';
 import '../ui/style.dart';
 import 'backend.dart';
+import 'push.dart';
 import 'i18n.dart';
 import 'models.dart';
 import 'notify.dart';
@@ -37,6 +38,8 @@ class AppController extends ChangeNotifier {
 
   /// The top bar shows the plan usage of every logged-in CLI (Settings can hide it)
   bool planMeterOn = true;
+
+  final push = PushClient();
 
   /// Settings asked to replay the tutorial: the shell plays it on its next build
   bool tourRequested = false;
@@ -167,6 +170,8 @@ class AppController extends ChangeNotifier {
     }
     api?.close();
     api = ApiClient(serverUrl, token: token);
+    // This device gets alerts through Apple push once the backend has an APNs key
+    push.start(api!);
     _openSocket();
     _startPolls();
   }
