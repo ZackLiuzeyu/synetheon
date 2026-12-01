@@ -48,6 +48,12 @@ rebuild every number and figure from raw downloads, not a sequence of interactiv
    the raw files before reading teammates' conclusions; agreement is not evidence. "Pre-specified"
    or "locked" is claimed only when a commit or file timestamp from before the results proves it.
 
+10. **Two decisions belong to the person.** (a) At the end of the proposal: 2–4 candidate main
+   aims, each with its signal pilot, for the person to choose (research-proposal rule 4/6).
+   (b) When the analysis is done: send_message to `human` with the main result and its
+   evidence, and ask whether to write it up or switch to another candidate aim and keep
+   analysing. No manuscript is started before the person answers "write it up".
+
 ## Workflow
 
 1. **Plan**: write `analysis/PLAN.md` from the proposal (aims → analyses → figures and tables).
