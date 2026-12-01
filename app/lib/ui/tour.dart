@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../core/controller.dart';
 import '../core/i18n.dart';
+import 'setup.dart';
 import 'splash.dart';
 import 'style.dart';
 
@@ -108,7 +109,7 @@ Future<void> showTourIfNeeded(BuildContext context, AppController app, String fe
   if (!force && (app.prefs.getBool(_prefKey(feature)) ?? false)) return;
   _activeTour = feature;
   try {
-    while (!LaunchSplash.finished.value) {
+    while (!LaunchSplash.finished.value || setupOpen.value) {
       await Future.delayed(const Duration(milliseconds: 200));
     }
     await Future.delayed(const Duration(milliseconds: 450));

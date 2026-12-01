@@ -12,6 +12,7 @@
 //   multiagents web [session-id]
 // ============================================================================
 
+import { serveWebApp } from "./share.ts";
 import { fileURLToPath } from "node:url";
 import { aggregateReviews, isReviewEntry, type Review } from "../shared/reviews.ts";
 import { BrokerClient } from "../shared/broker-client.ts";
@@ -505,6 +506,13 @@ const server = Bun.serve({
           return apiError(e);
         }
       }
+    }
+
+    // The app's own web build (watch from a browser, on the LAN or through a share link)
+    if (url.pathname === "/app" || url.pathname.startsWith("/app/")) {
+      if (url.pathname === "/app") return Response.redirect(`/app/${url.search}`, 302);
+      const r = serveWebApp(url.pathname);
+      if (r) return r;
     }
 
     // Serve index.html for root

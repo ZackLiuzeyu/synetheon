@@ -8,6 +8,8 @@
 // records (messages, plan, knowledge, locks, guardrails) go to the broker.
 // ============================================================================
 
+import { shareStatus, shareStart, shareStop } from "./share.ts";
+import { setupStatus, setupTest, isToolId } from "../shared/setup.ts";
 import { isReviewerRole } from "../shared/roles.ts";
 import * as path from "node:path";
 import { sshHosts, validRemote, defaultRemoteDir, installRemoteTools, remoteBriefing, type RemoteConfig } from "../shared/remote.ts";
@@ -391,6 +393,33 @@ const handlers: Record<string, Handler> = {
     } catch (e) {
       throw new ApiError(e instanceof Error ? e.message : String(e), 502);
     }
+  },
+
+  // ---- Watch from anywhere: LAN link, public tunnel ----
+
+  async "share/status"() {
+    return shareStatus();
+  },
+
+  async "share/start"() {
+    try { return await shareStart(); } catch (e) { throw new ApiError(e instanceof Error ? e.message : String(e)); }
+  },
+
+  async "share/stop"() {
+    shareStop();
+    return shareStatus();
+  },
+
+  // ---- First-run setup: agent CLIs installed, logged in, answering ----
+
+  async "setup/status"() {
+    return await setupStatus();
+  },
+
+  async "setup/test"(_ctx, body) {
+    const id = str(body, "id");
+    if (!isToolId(id)) throw new ApiError(`Unknown tool "${id}"`);
+    return await setupTest(id);
   },
 
   // ---- Compute on a server (SSH) ----

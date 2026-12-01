@@ -45,6 +45,11 @@ printf '"CFBundleDisplayName" = "Synetheon";\n"CFBundleName" = "Synetheon";\n' >
 /usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$DIST/Synetheon.app/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" -c "Add :CFBundleLocalizations:0 string en" -c "Add :CFBundleLocalizations:1 string zh-Hans" "$DIST/Synetheon.app/Contents/Info.plist"
 
+echo "==> web version (watch from a browser: served at /app/ by the backend)"
+(cd "$APP_SRC" && flutter build web --release --base-href /app/ --no-web-resources-cdn >/dev/null)
+rm -rf "$RES/web"
+cp -R "$APP_SRC/build/web" "$RES/web"
+
 echo "==> embedding backend"
 rsync -a --delete \
   --exclude '.git' --exclude '.github' --exclude 'tests' --exclude '*.bak' --exclude '.multiagents' \

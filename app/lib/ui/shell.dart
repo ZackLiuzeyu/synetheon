@@ -1,5 +1,6 @@
 import 'reviews.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,6 +19,8 @@ import 'files.dart';
 import 'panels.dart';
 import 'refs.dart';
 import 'terminal.dart';
+import 'setup.dart';
+import 'splash.dart';
 import 'tour.dart';
 import 'widgets.dart';
 
@@ -59,7 +62,14 @@ class _ShellState extends State<Shell> {
     }
     if (!_homeTourAsked) {
       _homeTourAsked = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        // First launch on the computer that runs the agents: the setup guide comes first
+        if (!kIsWeb && app.mode == ConnMode.local && !setupSeen(app)) {
+          while (!LaunchSplash.finished.value) {
+            await Future.delayed(const Duration(milliseconds: 200));
+          }
+          if (mounted) await showSetupWizard(context, app);
+        }
         if (mounted) showTourIfNeeded(context, app, 'home', Tours.home());
       });
     } else if (!_sessionTourAsked && app.state?.session != null) {

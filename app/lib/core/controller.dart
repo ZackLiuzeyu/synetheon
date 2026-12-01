@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -57,6 +58,14 @@ class AppController extends ChangeNotifier {
     lan = prefs.getBool('lan') ?? false;
     backendDir = prefs.getString('backendDir') ?? '';
     themeMode = ThemeMode.values.byName(prefs.getString('theme') ?? 'system');
+    // In a browser (the web view served by the backend, on its own or through a share link):
+    // talk to the server that served the page, with the token from the link
+    if (kIsWeb) {
+      final here = Uri.base;
+      remoteUrl = here.replace(path: '', query: '', fragment: '').toString().replaceAll(RegExp(r'[?#]+$'), '');
+      final t = here.queryParameters['token'];
+      if (t != null && t.isNotEmpty) token = t;
+    }
     final lang = prefs.getString('lang');
     I18n.lang = lang ?? (WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'zh' ? 'zh' : 'en');
     showSystem = prefs.getBool('showSystem') ?? false;
