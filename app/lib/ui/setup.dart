@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/controller.dart';
 import '../core/i18n.dart';
+import 'dialogs.dart';
 import 'widgets.dart';
 
 class SetupTool {
@@ -20,6 +21,8 @@ class SetupTool {
       command = j['command'] as String,
       path = j['path'] as String?,
       kind = j['kind'] as String? ?? 'agent',
+      group = j['group'] as String? ?? 'core',
+      vendor = j['vendor'] as String?,
       installed = j['installed'] == true,
       version = j['version'] as String?,
       loggedIn = j['loggedIn'] as bool?,
@@ -28,13 +31,15 @@ class SetupTool {
       login = [for (final x in (j['login'] as List? ?? const [])) '$x'],
       check = j['check'] as String? ?? '',
       docs = j['docs'] as String? ?? '';
-  final String id, name, role, command, kind, check, docs;
+  final String id, name, role, command, kind, group, check, docs;
+  final String? vendor;
   final bool installed;
   final String? version, account, path;
   final bool? loggedIn;
   final List<String> install, login;
   bool get agent => kind == 'agent';
-  bool get ready => installed && (!agent || loggedIn == true);
+  /// Installed and not known to be signed out (other CLIs: signing in is proven by the test)
+  bool get ready => installed && (!agent || loggedIn != false);
 }
 
 class SetupTest {
@@ -137,15 +142,15 @@ class _WizardState extends State<_Wizard> {
   late final SetupModel m = SetupModel(widget.app);
   int _page = 0;
   Timer? _poll;
-  static const _pages = ['welcome', 'git', 'claude', 'codex', 'gemini', 'done'];
+  static const _pages = ['welcome', 'agents'];
 
   @override
   void initState() {
     super.initState();
     m.refresh();
     // While a tool page is open, notice by itself when the person has installed or logged in
-    _poll = Timer.periodic(const Duration(seconds: 6), (_) {
-      if (_page > 0 && _page < _pages.length - 1) m.refresh();
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_pages[_page] == 'agents') m.refresh();
     });
   }
 
@@ -188,8 +193,7 @@ class _WizardState extends State<_Wizard> {
                       padding: const EdgeInsets.fromLTRB(36, 26, 36, 26),
                       child: switch (_pages[_page]) {
                         'welcome' => _WelcomePage(model: m),
-                        'done' => _DonePage(model: m),
-                        final id => _ToolPage(model: m, id: id),
+                        _ => _AgentsPage(model: m),
                       },
                     ),
                   ),
@@ -228,7 +232,7 @@ class _Steps extends StatelessWidget {
   final List<String> pages;
   final SetupModel model;
   final ValueChanged<int> onTap;
-  static const _labels = {'welcome': 'Welcome', 'git': 'Git', 'claude': 'Claude Code', 'codex': 'Codex', 'gemini': 'Antigravity', 'done': 'Done'};
+  static const _labels = {'welcome': 'Welcome', 'agents': 'Connect your AIs'};
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -334,9 +338,9 @@ class _WelcomePage extends StatelessWidget {
         point(Icons.groups_outlined, 'What Synetheon does',
             'It runs several AI agents as one team on your computer. Each agent is a command-line program (a "CLI") from its maker, signed in with your own account and plan.'),
         point(Icons.terminal_outlined, 'What we will do together',
-            'Install each CLI by pasting one command into Terminal, sign in once in the browser, then run a one-line test to be sure it answers. Every step checks itself here.'),
+            'On the next page, every AI this app can use is listed. For the ones you want: paste one command into Terminal to install, sign in once, then run a one-line test. The page notices each step by itself.'),
         point(Icons.key_outlined, 'What you need',
-            'An account for each agent you want: Claude (Pro or Max), ChatGPT (Plus or Pro) for Codex, a Google account for Antigravity. One is enough to start; you can add the others later.'),
+            'An account for at least one AI: Claude, ChatGPT (for Codex), Google (for Antigravity), or Chinese ones such as Qwen, Kimi, iFlow or CodeBuddy — or simply an API key. One is enough to start; add others any time.'),
         point(Icons.public_rounded, 'No subscription?',
             'Skip the CLIs: Settings → Agents and models → Model providers lets agents run on an API key (DeepSeek, Qwen, Kimi, GLM, OpenAI-compatible…).'),
         if (model.error != null)
@@ -354,9 +358,12 @@ String _terminalHint() => switch (defaultTargetPlatform) {
 };
 
 class _ToolPage extends StatelessWidget {
-  const _ToolPage({required this.model, required this.id});
+  const _ToolPage({required this.model, required this.id, this.embedded = false});
   final SetupModel model;
   final String id;
+
+  /// Inside an agent card on the one setup page: just the steps
+  final bool embedded;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -409,10 +416,12 @@ class _ToolPage extends StatelessWidget {
         step('Installed', body: tr('{name} {version} is installed at {path}.', {'name': t.name, 'version': t.version ?? '', 'path': t.path ?? t.command}), done: true)
       else
         step('Paste this command and press Return', body: 'It downloads and installs the official program. When it finishes, come back here — this page notices by itself.', commands: t.install),
-      if (t.agent && t.installed && t.loggedIn != true)
+      if (t.agent && t.installed && t.loggedIn != true && test?.ok != true)
         step(
           'Sign in',
-          body: id == 'gemini'
+          body: t.group == 'more'
+              ? 'Run it once: it guides you through signing in (in the browser, or with an API key). When it is done, quit it and run the test below.'
+              : id == 'gemini'
               ? 'Run this, choose “Sign in with Google” and finish in the browser that opens. Then type /quit (or press Ctrl C twice) to leave.'
               : id == 'codex'
               ? 'Run this and choose “Sign in with ChatGPT”; finish in the browser that opens.'
@@ -420,6 +429,7 @@ class _ToolPage extends StatelessWidget {
           commands: t.login,
         ),
       if (t.agent && t.loggedIn == true) step('Signed in', body: t.account ?? 'Signed in', done: true),
+      if (t.agent && t.loggedIn == null && test?.ok == true) step('Signed in', body: 'The test went through, so it is signed in.', done: true),
       if (t.agent && t.ready)
         step(
           'Test the connection',
@@ -440,6 +450,8 @@ class _ToolPage extends StatelessWidget {
           ),
         ),
     ];
+
+    if (embedded) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: steps);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -583,8 +595,10 @@ class StatusSeal extends StatelessWidget {
         ? ('Not installed', Palette.grey)
         : !tool.agent
         ? ('Ready', Palette.green)
-        : tool.loggedIn != true
+        : tool.loggedIn == false
         ? ('Not signed in', Palette.yellow)
+        : tool.loggedIn == null && test == null
+        ? ('Installed', Palette.blue)
         : test?.ok == true
         ? ('Connected', Palette.green)
         : test != null
@@ -602,35 +616,214 @@ class StatusSeal extends StatelessWidget {
   }
 }
 
-class _DonePage extends StatelessWidget {
-  const _DonePage({required this.model});
+/// One page for every AI: the main agents, the other agent CLIs (many from Chinese vendors) and
+/// model APIs. Nothing has to be done in order and none is required — one is enough to start.
+class _AgentsPage extends StatelessWidget {
+  const _AgentsPage({required this.model});
   final SetupModel model;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final gold = AppColors.accent(context);
-    final agents = (model.tools ?? []).where((t) => t.agent).toList();
-    final ready = agents.where((t) => t.ready).length;
+    final ink = theme.colorScheme.onSurface;
+    final tools = model.tools;
+    if (tools == null) {
+      return model.error != null
+          ? EmptyNote(tr('Cannot reach the local backend yet: {e}', {'e': model.error!}))
+          : const Padding(padding: EdgeInsets.all(60), child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+    }
+    final agents = tools.where((t) => t.agent).toList();
+    final working = agents.where((t) => model.tests[t.id]?.ok == true || (t.loggedIn == true)).length;
+    Widget heading(String title, String note) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [Ornament(color: gold), const SizedBox(width: 8), Text(tr(title), style: AppFonts.title.copyWith(fontSize: 15, color: ink, letterSpacing: 1))]),
+          const SizedBox(height: 3),
+          Text(tr(note), style: TextStyle(fontSize: 12, color: theme.hintColor, height: 1.5)),
+        ],
+      ),
+    );
+    final prereq = tools.where((t) => t.group == 'prerequisite').toList();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 6),
-        Image.asset('assets/logo.png', width: 64, height: 64, filterQuality: FilterQuality.medium),
-        const SizedBox(height: 14),
-        Text(ready > 0 ? tr('Your team is ready') : tr('Almost there'), style: AppFonts.title.copyWith(fontSize: 22, letterSpacing: 2, color: theme.colorScheme.onSurface)),
-        const SizedBox(height: 6),
-        Text(
-          ready > 0
-              ? tr('{n} of {total} agents can work. Create a team next — the tour shows you where.', {'n': '$ready', 'total': '${agents.length}'})
-              : tr('No agent is ready yet. You can still look around, or add a model API under Settings → Agents and models.'),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: theme.hintColor),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr('Connect your AIs'), style: AppFonts.title.copyWith(fontSize: 22, letterSpacing: 1.5, color: ink)),
+                  const SizedBox(height: 3),
+                  Text(tr('Set up any of them, in any order — one is enough to start. The page updates by itself.'), style: TextStyle(color: theme.hintColor)),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: gold.withValues(alpha: 0.6), width: 0.8)),
+              child: Text(tr('{n} ready', {'n': working}), style: TextStyle(color: gold, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: tr('Check again'),
+              icon: model.checking ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.refresh_rounded, size: 18),
+              onPressed: model.checking ? null : model.refresh,
+            ),
+          ],
         ),
+        const SizedBox(height: 14),
+        // What the installs need, in one line
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(tr('Needed first:'), style: TextStyle(fontSize: 12.5, color: theme.hintColor)),
+            for (final t in prereq) _PrereqChip(tool: t),
+            Text(tr(_terminalHint()), style: TextStyle(fontSize: 12, color: theme.hintColor)),
+          ],
+        ),
+        for (final t in prereq.where((t) => !t.installed)) ...[const SizedBox(height: 8), for (final c in t.install) CommandBlock(c)],
         const SizedBox(height: 18),
-        Ornament(color: gold, rules: 40),
-        const SizedBox(height: 18),
-        SetupStatusList(app: model.app, model: model),
+        heading('Main agents', 'Each runs on your own subscription — a plan you may already have.'),
+        for (final t in agents.where((t) => t.group == 'core')) _AgentCard(model: model, tool: t),
+        const SizedBox(height: 10),
+        heading('More agent CLIs, including Chinese ones', 'Signed in on this computer like the others; many have free tiers or work with an API key.'),
+        for (final t in agents.where((t) => t.group == 'more')) _AgentCard(model: model, tool: t),
+        const SizedBox(height: 10),
+        heading('No CLI at all? Use a model API', 'DeepSeek, Qwen, Kimi, GLM, MiniMax, Doubao or any OpenAI-compatible service: paste an API key and agents run on it.'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.key_outlined, size: 16),
+            label: Text(tr('Add a model API…')),
+            onPressed: () => providersDialog(context, model.app),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _PrereqChip extends StatelessWidget {
+  const _PrereqChip({required this.tool});
+  final SetupTool tool;
+  @override
+  Widget build(BuildContext context) {
+    final c = tool.installed ? Palette.green : Palette.yellow;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: c.withValues(alpha: 0.08), border: Border.all(color: c.withValues(alpha: 0.5), width: 0.8)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(tool.installed ? Icons.check_rounded : Icons.download_rounded, size: 13, color: c),
+          const SizedBox(width: 5),
+          Text(tool.name, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+/// One AI on the setup page: a line with its status; open it for the steps.
+class _AgentCard extends StatefulWidget {
+  const _AgentCard({required this.model, required this.tool});
+  final SetupModel model;
+  final SetupTool tool;
+  @override
+  State<_AgentCard> createState() => _AgentCardState();
+}
+
+class _AgentCardState extends State<_AgentCard> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = AppColors.accent(context);
+    final t = widget.tool;
+    final m = widget.model;
+    final test = m.tests[t.id];
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: _open ? gold.withValues(alpha: 0.7) : theme.dividerColor, width: _open ? 1.1 : 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HoverInk(
+            onTap: () => setState(() => _open = !_open),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(TextSpan(children: [
+                          TextSpan(text: t.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          if (t.vendor != null) TextSpan(text: '  ${t.vendor}', style: TextStyle(fontSize: 12, color: theme.hintColor)),
+                        ])),
+                        const SizedBox(height: 2),
+                        Text(tr(t.role), style: TextStyle(fontSize: 12, color: theme.hintColor), overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                  StatusSeal(tool: t, test: test),
+                  if (t.installed && t.agent) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                      onPressed: m.testing.contains(t.id) ? null : () => m.test(t.id),
+                      child: Text(m.testing.contains(t.id) ? tr('Testing…') : tr('Test')),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(Icons.expand_more_rounded, color: theme.hintColor),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (test != null && !_open) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: _TestResult(test: test)),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Divider(height: 1, color: theme.dividerColor),
+                        const SizedBox(height: 14),
+                        _ToolPage(model: m, id: t.id, embedded: true),
+                        if (t.docs.isNotEmpty)
+                          TextButton.icon(
+                            icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                            label: Text(tr('Official guide')),
+                            onPressed: () => launchUrl(Uri.parse(t.docs), mode: LaunchMode.externalApplication),
+                          ),
+                      ],
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
     );
   }
 }

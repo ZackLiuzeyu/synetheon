@@ -14,11 +14,19 @@
 import * as os from "node:os";
 import { ENRICHED_PATH, whichCommand } from "../orchestrator/launcher.ts";
 import { proxyEnv } from "./settings.ts";
+import { loadCliProfiles, getCliProfile, buildCliArgv, type CliProfile } from "./cli-profiles.ts";
+import * as fs from "node:fs";
+import * as path from "node:path";
 
 export type ToolId = "claude" | "codex" | "gemini" | "node" | "git";
+export type SetupGroup = "core" | "more" | "prerequisite";
 
 export interface SetupTool {
-  id: ToolId;
+  /** A core tool, or the id of an agent CLI profile (qwen, kimi, iflow…) */
+  id: string;
+  /** core: the three built-in agents; more: other agent CLIs (many from Chinese vendors); prerequisite */
+  group: SetupGroup;
+  vendor: string | null;
   name: string;
   /** What it is for, one line */
   role: string;
@@ -45,9 +53,9 @@ function env(): Record<string, string> {
   return { ...(process.env as Record<string, string>), PATH: ENRICHED_PATH, ...proxyEnv(), NO_COLOR: "1" };
 }
 
-async function run(cmd: string[], timeoutMs = 20_000, cwd = os.tmpdir()): Promise<{ code: number; out: string }> {
+async function run(cmd: string[], timeoutMs = 20_000, cwd = os.tmpdir(), extraEnv: Record<string, string> = {}): Promise<{ code: number; out: string }> {
   try {
-    const p = Bun.spawn(cmd, { cwd, env: env(), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const p = Bun.spawn(cmd, { cwd, env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const timer = setTimeout(() => p.kill(), timeoutMs);
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     const code = await p.exited;
@@ -60,7 +68,7 @@ async function run(cmd: string[], timeoutMs = 20_000, cwd = os.tmpdir()): Promis
 
 const firstLine = (s: string) => s.split("\n").map((l) => l.trim()).find(Boolean) ?? null;
 
-const SPEC: Record<ToolId, Omit<SetupTool, "installed" | "path" | "version" | "loggedIn" | "account">> = {
+const SPEC: Record<ToolId, Omit<SetupTool, "installed" | "path" | "version" | "loggedIn" | "account" | "group" | "vendor">> = {
   git: {
     id: "git", name: "Git", role: "Keeps every change the agents make, so you can see and undo it", command: "git", kind: "prerequisite",
     install: mac ? ["xcode-select --install"] : win ? ["winget install --id Git.Git -e"] : ["sudo apt install -y git"],
@@ -88,12 +96,29 @@ const SPEC: Record<ToolId, Omit<SetupTool, "installed" | "path" | "version" | "l
   },
 };
 
-export const SETUP_ORDER: ToolId[] = ["git", "claude", "codex", "node", "gemini"];
+export const SETUP_ORDER: ToolId[] = ["git", "node", "claude", "codex", "gemini"];
+
+const VENDOR: Record<ToolId, string | null> = { git: null, node: null, claude: "Anthropic", codex: "OpenAI", gemini: "Google" };
+
+/** What each agent CLI preset is, for people who have not heard of it */
+const PROFILE_ROLE: Record<string, string> = {
+  qwen: "Alibaba's Qwen Code — sign in with a Qwen account or use an API key",
+  kimi: "Moonshot's Kimi agent in the terminal",
+  iflow: "iFlow's agent, with Qwen, Kimi, DeepSeek and other models",
+  codebuddy: "Tencent's CodeBuddy agent",
+  copilot: "GitHub Copilot in the terminal (needs a Copilot plan)",
+  cursor: "Cursor's agent in the terminal",
+  opencode: "An open-source agent that works with any model provider",
+  "gemini-cli": "Google's open-source Gemini CLI",
+};
 
 async function inspect(id: ToolId): Promise<SetupTool> {
   const spec = SPEC[id];
   const exe = whichCommand(spec.command);
-  const t: SetupTool = { ...spec, installed: !!exe, path: exe, version: null, loggedIn: null, account: null };
+  const t: SetupTool = {
+    ...spec, group: spec.kind === "prerequisite" ? "prerequisite" : "core", vendor: VENDOR[id],
+    installed: !!exe, path: exe, version: null, loggedIn: null, account: null,
+  };
   if (!exe) {
     if (spec.kind === "agent") t.loggedIn = false;
     return t;
@@ -121,14 +146,35 @@ async function inspect(id: ToolId): Promise<SetupTool> {
   return t;
 }
 
+/** Another agent CLI (a profile): installed or not, its version; signing in is checked by the test. */
+async function inspectProfile(p: CliProfile): Promise<SetupTool> {
+  const exe = whichCommand(p.command);
+  const t: SetupTool = {
+    id: p.id, group: "more", vendor: p.vendor ?? null, name: p.name,
+    role: PROFILE_ROLE[p.id] ?? `${p.vendor ? `${p.vendor}'s` : "A"} command-line agent`,
+    command: p.command, kind: "agent", installed: !!exe, path: exe, version: null,
+    loggedIn: null, account: null,
+    install: p.install ? [p.install] : [],
+    login: [p.command],
+    check: `${p.command} --version`, docs: p.docs ?? "",
+  };
+  if (exe) {
+    const v = await run([exe, "--version"], 15_000);
+    t.version = v.code === 0 ? firstLine(v.out)?.replace(/^v/, "") ?? null : null;
+  }
+  return t;
+}
+
 export async function setupStatus(): Promise<{ os: string; tools: SetupTool[] }> {
-  const tools = await Promise.all(SETUP_ORDER.map(inspect));
+  // gemini-cli and agy are different programs; every profile is listed
+  const tools = await Promise.all([...SETUP_ORDER.map(inspect), ...loadCliProfiles().map(inspectProfile)]);
   return { os: process.platform, tools };
 }
 
 /** One real, tiny turn through the CLI. */
-export async function setupTest(id: ToolId): Promise<{ ok: boolean; seconds: number; reply: string }> {
-  const spec = SPEC[id];
+export async function setupTest(id: string): Promise<{ ok: boolean; seconds: number; reply: string }> {
+  if (!(SETUP_ORDER as string[]).includes(id)) return await profileTest(id);
+  const spec = SPEC[id as ToolId];
   const exe = whichCommand(spec.command);
   if (!exe) return { ok: false, seconds: 0, reply: `${spec.command} is not installed` };
   const prompt = "This is a connectivity test. Reply with exactly the word OK and nothing else.";
@@ -144,6 +190,29 @@ export async function setupTest(id: ToolId): Promise<{ ok: boolean; seconds: num
   return { ok: r.code === 0 && /\bOK\b/.test(r.out), seconds, reply: tail || `(exit ${r.code})` };
 }
 
-export function isToolId(x: unknown): x is ToolId {
-  return typeof x === "string" && (SETUP_ORDER as string[]).includes(x);
+/** One real turn through an agent CLI profile, in a scratch folder. */
+async function profileTest(id: string): Promise<{ ok: boolean; seconds: number; reply: string }> {
+  const p = getCliProfile(id);
+  if (!p) return { ok: false, seconds: 0, reply: `Unknown CLI "${id}"` };
+  const exe = whichCommand(p.command);
+  if (!exe) return { ok: false, seconds: 0, reply: `${p.command} is not installed` };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-setup-test-"));
+  try {
+    const mcpFile = path.join(dir, "mcp.json");
+    fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: {} }));
+    const argv = buildCliArgv(p, { prompt: "This is a connectivity test. Reply with exactly the word OK and nothing else. Do not use any tools.", mcpFile, cwd: dir });
+    argv[0] = exe;
+    const started = Date.now();
+    const r = await run(argv, 150_000, dir, p.env ?? {});
+    const seconds = Math.round((Date.now() - started) / 100) / 10;
+    const tailText = r.out.split("\n").filter((l) => l.trim()).slice(-6).join("\n").slice(-600);
+    // Not signed in shows up here: the CLI asks for a login or an API key
+    return { ok: r.code === 0 && /\bOK\b/.test(r.out), seconds, reply: tailText || `(exit ${r.code})` };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function isToolId(x: unknown): x is string {
+  return typeof x === "string" && ((SETUP_ORDER as string[]).includes(x) || getCliProfile(x) !== null);
 }

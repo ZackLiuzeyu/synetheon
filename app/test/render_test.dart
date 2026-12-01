@@ -167,11 +167,13 @@ const _root = ValueKey('root');
 const _setupStatus = {
   'os': 'darwin',
   'tools': [
-    {'id': 'git', 'name': 'Git', 'role': 'Keeps every change the agents make, so you can see and undo it', 'command': 'git', 'kind': 'prerequisite', 'installed': true, 'path': '/usr/bin/git', 'version': 'git version 2.49.0', 'loggedIn': null, 'account': null, 'install': ['xcode-select --install'], 'login': [], 'check': 'git --version', 'docs': 'https://git-scm.com/downloads'},
-    {'id': 'claude', 'name': 'Claude Code', 'role': "Anthropic's agent: careful review, editing and writing", 'command': 'claude', 'kind': 'agent', 'installed': true, 'path': '/opt/homebrew/bin/claude', 'version': '2.1.327 (Claude Code)', 'loggedIn': true, 'account': 'claude.ai', 'install': ['curl -fsSL https://claude.ai/install.sh | bash'], 'login': ['claude auth login'], 'check': 'claude auth status', 'docs': 'https://code.claude.com/docs/en/setup'},
-    {'id': 'codex', 'name': 'Codex', 'role': "OpenAI's agent: research, code and long writing", 'command': 'codex', 'kind': 'agent', 'installed': true, 'path': '/opt/homebrew/bin/codex', 'version': 'codex-cli 0.170.0', 'loggedIn': false, 'account': null, 'install': ['npm install -g @openai/codex', '# or: brew install --cask codex'], 'login': ['codex login'], 'check': 'codex login status', 'docs': 'https://developers.openai.com/codex'},
-    {'id': 'node', 'name': 'Node.js', 'role': 'Needed to install Codex with npm', 'command': 'node', 'kind': 'prerequisite', 'installed': true, 'path': '/opt/homebrew/bin/node', 'version': '23.11.0', 'loggedIn': null, 'account': null, 'install': ['brew install node'], 'login': [], 'check': 'node --version', 'docs': 'https://nodejs.org/'},
-    {'id': 'gemini', 'name': 'Antigravity (Gemini)', 'role': "Google's agent: large analyses and data work", 'command': 'agy', 'kind': 'agent', 'installed': false, 'path': null, 'version': null, 'loggedIn': false, 'account': null, 'install': ['curl -fsSL https://antigravity.google/cli/install.sh | bash'], 'login': ['agy'], 'check': 'agy models', 'docs': 'https://antigravity.google/'},
+    {'id': 'qwen', 'group': 'more', 'vendor': 'Alibaba', 'name': 'Qwen Code', 'role': "Alibaba's Qwen Code — sign in with a Qwen account or use an API key", 'command': 'qwen', 'kind': 'agent', 'installed': true, 'path': '/opt/homebrew/bin/qwen', 'version': '0.29.0', 'loggedIn': null, 'account': null, 'install': ['npm install -g @qwen-code/qwen-code'], 'login': ['qwen'], 'check': 'qwen --version', 'docs': ''},
+    {'id': 'kimi', 'group': 'more', 'vendor': 'Moonshot', 'name': 'Kimi Code CLI', 'role': "Moonshot's Kimi agent in the terminal", 'command': 'kimi', 'kind': 'agent', 'installed': false, 'path': null, 'version': null, 'loggedIn': null, 'account': null, 'install': ['uv tool install kimi-cli'], 'login': ['kimi'], 'check': 'kimi --version', 'docs': ''},
+    {'id': 'git', 'group': 'prerequisite', 'name': 'Git', 'role': 'Keeps every change the agents make, so you can see and undo it', 'command': 'git', 'kind': 'prerequisite', 'installed': true, 'path': '/usr/bin/git', 'version': 'git version 2.49.0', 'loggedIn': null, 'account': null, 'install': ['xcode-select --install'], 'login': [], 'check': 'git --version', 'docs': 'https://git-scm.com/downloads'},
+    {'id': 'claude', 'group': 'core', 'name': 'Claude Code', 'role': "Anthropic's agent: careful review, editing and writing", 'command': 'claude', 'kind': 'agent', 'installed': true, 'path': '/opt/homebrew/bin/claude', 'version': '2.1.327 (Claude Code)', 'loggedIn': true, 'account': 'claude.ai', 'install': ['curl -fsSL https://claude.ai/install.sh | bash'], 'login': ['claude auth login'], 'check': 'claude auth status', 'docs': 'https://code.claude.com/docs/en/setup'},
+    {'id': 'codex', 'group': 'core', 'name': 'Codex', 'role': "OpenAI's agent: research, code and long writing", 'command': 'codex', 'kind': 'agent', 'installed': true, 'path': '/opt/homebrew/bin/codex', 'version': 'codex-cli 0.170.0', 'loggedIn': false, 'account': null, 'install': ['npm install -g @openai/codex', '# or: brew install --cask codex'], 'login': ['codex login'], 'check': 'codex login status', 'docs': 'https://developers.openai.com/codex'},
+    {'id': 'node', 'group': 'prerequisite', 'name': 'Node.js', 'role': 'Needed to install Codex with npm', 'command': 'node', 'kind': 'prerequisite', 'installed': true, 'path': '/opt/homebrew/bin/node', 'version': '23.11.0', 'loggedIn': null, 'account': null, 'install': ['brew install node'], 'login': [], 'check': 'node --version', 'docs': 'https://nodejs.org/'},
+    {'id': 'gemini', 'group': 'core', 'name': 'Antigravity (Gemini)', 'role': "Google's agent: large analyses and data work", 'command': 'agy', 'kind': 'agent', 'installed': false, 'path': null, 'version': null, 'loggedIn': false, 'account': null, 'install': ['curl -fsSL https://antigravity.google/cli/install.sh | bash'], 'login': ['agy'], 'check': 'agy models', 'docs': 'https://antigravity.google/'},
   ],
 };
 
@@ -378,11 +380,13 @@ void main() {
       final done = showSetupWizard(tester.element(find.byType(Scaffold).first), app, force: true);
       await tester.pumpAndSettle();
       await shot(tester, 'setup_0_${dark ? 'dark' : 'light'}');
-      for (var p = 1; p <= 5; p++) {
-        await tester.tap(find.text(tr(p == 1 ? 'Begin' : 'Next')).last);
-        await tester.pumpAndSettle();
-        await shot(tester, 'setup_${p}_${dark ? 'dark' : 'light'}');
-      }
+      await tester.tap(find.text(tr('Begin')).last);
+      await tester.pumpAndSettle();
+      await shot(tester, 'setup_1_${dark ? 'dark' : 'light'}');
+      // Open one card to see its steps
+      await tester.tap(find.text('Codex').first);
+      await tester.pumpAndSettle();
+      await shot(tester, 'setup_2_${dark ? 'dark' : 'light'}');
       await tester.tap(find.text(tr('Enter Synetheon')).last);
       await tester.pumpAndSettle();
       await done;
