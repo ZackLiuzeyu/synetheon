@@ -91,7 +91,9 @@ export async function shareStart(): Promise<ReturnType<typeof shareStatus>> {
   const cf = whichCommand("cloudflared");
   if (!cf) throw new Error("cloudflared is not installed");
   shareStop();
-  const proc = Bun.spawn([cf, "tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`], {
+  // HTTP/2 over TCP 443: QUIC (UDP 7844, the default) is blocked on many networks, and the tunnel
+  // then gets an address but never connects (Cloudflare error 1033) — seen live
+  const proc = Bun.spawn([cf, "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${PORT}`], {
     env: { ...(process.env as Record<string, string>), PATH: ENRICHED_PATH },
     stdout: "pipe",
     stderr: "pipe",
@@ -99,6 +101,7 @@ export async function shareStart(): Promise<ReturnType<typeof shareStatus>> {
   });
   const t = { proc, url: null as string | null, error: null as string | null, started: Date.now() };
   tunnel = t;
+  let address: string | null = null;
   const found = new Promise<void>((resolve) => {
     const read = async (stream: ReadableStream<Uint8Array>) => {
       const dec = new TextDecoder();
@@ -106,8 +109,10 @@ export async function shareStart(): Promise<ReturnType<typeof shareStatus>> {
       for await (const chunk of stream) {
         buf = (buf + dec.decode(chunk)).slice(-8000);
         const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(buf);
-        if (m && !t.url) {
-          t.url = m[0];
+        if (m && !address) address = m[0];
+        // The address works only once a connection to Cloudflare's edge is registered
+        if (address && !t.url && /Registered tunnel connection/.test(buf)) {
+          t.url = address;
           resolve();
         }
         if (/failed to request quick tunnel|error/i.test(buf) && !t.url) t.error = buf.split("\n").filter((l) => /ERR|error/i.test(l)).pop()?.slice(0, 300) ?? null;
@@ -119,7 +124,29 @@ export async function shareStart(): Promise<ReturnType<typeof shareStatus>> {
     setTimeout(resolve, 30_000);
   });
   await found;
-  if (!t.url && !t.error) t.error = proc.exitCode === null ? "The tunnel did not report its address within 30 s" : `cloudflared exited (${proc.exitCode})`;
+  // A fresh trycloudflare name needs a few seconds before it resolves: hand the link out only
+  // once it answers from the outside
+  if (t.url) {
+    // Asking too early caches "no such name" in the system resolver for a while, so wait first
+    await Bun.sleep(10_000);
+    const deadline = Date.now() + 40_000;
+    let reachable = false;
+    while (!reachable && Date.now() < deadline && proc.exitCode === null) {
+      try {
+        const r = await fetch(`${t.url}/app/`, { signal: AbortSignal.timeout(6_000) });
+        reachable = r.ok;
+      } catch { /* not yet */ }
+      if (!reachable) await Bun.sleep(2_000);
+    }
+    if (!reachable) t.error = "The link exists but does not answer yet — try it again in a minute";
+  }
+  if (!t.url && !t.error) {
+    t.error = proc.exitCode !== null
+      ? `cloudflared exited (${proc.exitCode})`
+      : address
+      ? "The tunnel got an address but could not connect to Cloudflare within 30 s (a firewall or proxy may block outgoing port 443 to Cloudflare)"
+      : "Cloudflare did not hand out a tunnel address within 30 s (check the internet connection, or try again in a minute)";
+  }
   return shareStatus();
 }
 
