@@ -6,6 +6,7 @@ import '../core/controller.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 const _statusOrder = {'disputed': 0, 'pending': 1, 'revise': 2, 'agreed': 3, 'decided': 4};
@@ -61,18 +62,19 @@ class ReviewsPanel extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
+          key: TourKeys.revIntro,
           tr('Each deliverable is checked independently by agents of other vendors. You only need to rule on the ones they disagree on.'),
           style: TextStyle(fontSize: 12.5, color: theme.hintColor),
         ),
         const SizedBox(height: 10),
-        for (final r in reviews) _ReviewCard(app: app, review: r),
+        for (final (i, r) in reviews.indexed) _ReviewCard(key: i == 0 ? TourKeys.revCard : null, app: app, review: r),
       ],
     );
   }
 }
 
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.app, required this.review});
+  const _ReviewCard({super.key, required this.app, required this.review});
   final AppController app;
   final Review review;
 
@@ -112,7 +114,7 @@ class _ReviewCard extends StatelessWidget {
                 style: const TextStyle(fontSize: 12.5, color: Palette.red, fontWeight: FontWeight.w600),
               ),
             ],
-            for (final v in r.verdicts) _VerdictTile(v: v),
+            for (final (i, v) in r.verdicts.indexed) _VerdictTile(key: i == 0 && key == TourKeys.revCard ? TourKeys.revVerdict : null, v: v),
             if (r.reply != null) ...[
               const SizedBox(height: 8),
               Text(
@@ -156,7 +158,7 @@ String _rulingLabel(String r) => switch (r) {
 };
 
 class _VerdictTile extends StatelessWidget {
-  const _VerdictTile({required this.v});
+  const _VerdictTile({super.key, required this.v});
   final ReviewVerdict v;
   @override
   Widget build(BuildContext context) {

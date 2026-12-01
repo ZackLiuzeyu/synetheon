@@ -46,6 +46,29 @@ class TourKeys {
   static final termNew = GlobalKey(debugLabel: 'tour-term-new');
   static final termTabs = GlobalKey(debugLabel: 'tour-term-tabs');
   static final termBody = GlobalKey(debugLabel: 'tour-term-body');
+  // Agents (the first card)
+  static final agentHead = GlobalKey(debugLabel: 'tour-agent-head');
+  static final agentBadges = GlobalKey(debugLabel: 'tour-agent-badges');
+  static final agentSeat = GlobalKey(debugLabel: 'tour-agent-seat');
+  static final agentUsage = GlobalKey(debugLabel: 'tour-agent-usage');
+  static final _agentButtons = <String, GlobalKey>{};
+  static GlobalKey agentButton(String kind) => _agentButtons.putIfAbsent(kind, () => GlobalKey(debugLabel: 'tour-agent-$kind'));
+  // Plan, knowledge, files, usage, cross-review
+  static final planAdd = GlobalKey(debugLabel: 'tour-plan-add');
+  static final planList = GlobalKey(debugLabel: 'tour-plan-list');
+  static final kbAdd = GlobalKey(debugLabel: 'tour-kb-add');
+  static final kbList = GlobalKey(debugLabel: 'tour-kb-list');
+  static final lockActive = GlobalKey(debugLabel: 'tour-lock-active');
+  static final lockZones = GlobalKey(debugLabel: 'tour-lock-zones');
+  static final lockReserve = GlobalKey(debugLabel: 'tour-lock-reserve');
+  static final lockAssign = GlobalKey(debugLabel: 'tour-lock-assign');
+  static final usePlans = GlobalKey(debugLabel: 'tour-use-plans');
+  static final useAgents = GlobalKey(debugLabel: 'tour-use-agents');
+  static final useLocks = GlobalKey(debugLabel: 'tour-use-locks');
+  static final useGuard = GlobalKey(debugLabel: 'tour-use-guard');
+  static final revIntro = GlobalKey(debugLabel: 'tour-rev-intro');
+  static final revCard = GlobalKey(debugLabel: 'tour-rev-card');
+  static final revVerdict = GlobalKey(debugLabel: 'tour-rev-verdict');
 }
 
 class TourStep {
@@ -158,6 +181,88 @@ class Tours {
           body: tr('Each terminal has a tab; switching tabs keeps them running. × closes one.')),
       TourStep(target: TourKeys.termBody, icon: Icons.terminal_outlined, title: tr('Type as usual'),
           body: tr('A real terminal: colours, history, Ctrl C. Select text to copy it. It keeps running while you look at other tabs, and works from a phone or the web view too.')),
+    ],
+    'agents' => [
+      TourStep(target: TourKeys.agentHead, icon: Icons.person_outline_rounded, title: tr('Who this agent is'),
+          body: tr('Its name, its role in the team and which AI runs it (Claude Code, Codex, Antigravity, another CLI or a model API). The tag on the right: online (its program is running) or offline.')),
+      TourStep(target: TourKeys.agentBadges, icon: Icons.label_outline_rounded, title: tr('What it is doing'),
+          body: tr('The first tag is its task state: idle, working, done (waiting for review), addressing feedback, approved, or released. Others appear when they apply: paused; own workspace (it works on a private copy of the project — hover for its branch); managed here (this app started it and watches over it); its model, approval mode, or “limit reached” when its token limit stopped it.')),
+      TourStep(target: TourKeys.agentSeat, icon: Icons.event_seat_outlined, title: tr('Seat and process'),
+          body: tr('“Seat #” never changes for this agent in the session — messages and history stay with the seat even if its program restarts. “Peer” is the id of the program running right now (— when offline).')),
+      TourStep(target: TourKeys.agentUsage, icon: Icons.data_usage_rounded, title: tr('What it has used'),
+          body: tr('Tokens read (in) and written (out), the cost where the CLI reports it, and the token limit with a bar when one is set (Settings or the Usage tab).')),
+      TourStep(target: TourKeys.agentButton('take-offline'), icon: Icons.power_settings_new_rounded, title: tr('Take offline'),
+          body: tr('Stops the agent\'s program but keeps its seat, history and messages. Use it to free memory or stop an agent that misbehaves; messages to it wait. “Bring online” starts it again where it left off.')),
+      TourStep(target: TourKeys.agentButton('bring-online'), icon: Icons.power_settings_new_rounded, title: tr('Bring online'),
+          body: tr('Starts the agent\'s program again in the same seat: it reads the messages that waited and carries on.')),
+      TourStep(target: TourKeys.agentButton('message'), icon: Icons.send_outlined, title: tr('Message'),
+          body: tr('Write to this agent alone (the chat opens with it as the recipient).')),
+      TourStep(target: TourKeys.agentButton('pause'), icon: Icons.pause_rounded, title: tr('Pause'),
+          body: tr('Holds the agent after its current step: it receives nothing new until you resume it. Its program keeps running, so resuming is instant. (Take offline stops the program as well.)')),
+      TourStep(target: TourKeys.agentButton('resume'), icon: Icons.play_arrow_rounded, title: tr('Resume'),
+          body: tr('Lets a paused agent go on; the messages held for it are delivered.')),
+      TourStep(target: TourKeys.agentButton('settings'), icon: Icons.settings_outlined, title: tr('Settings'),
+          body: tr('Its model, reasoning effort, approval mode (what it may do without asking you) and token limit.')),
+      TourStep(target: TourKeys.agentButton('activity'), icon: Icons.timeline_rounded, title: tr('Activity'),
+          body: tr('Opens the Activity tab filtered to this agent: every step it took, with results and diffs.')),
+      TourStep(target: TourKeys.agentButton('role'), icon: Icons.badge_outlined, title: tr('Role'),
+          body: tr('Changes what it is responsible for (e.g. analyst → reviewer). The team protocol follows the role: reviewers approve others\' work.')),
+      TourStep(target: TourKeys.agentButton('rename'), icon: Icons.edit_outlined, title: tr('Rename'),
+          body: tr('Its name in the chat and on this board.')),
+      TourStep(target: TourKeys.agentButton('sendback'), icon: Icons.undo_rounded, title: tr('Send back'),
+          body: tr('When it says it is done (or was approved): send it back with what is still wrong. It returns to addressing feedback.')),
+      TourStep(target: TourKeys.agentButton('release'), icon: Icons.logout_rounded, title: tr('Release'),
+          body: tr('Tells the agent its work is complete. It finishes its current step, then leaves. Best once its work is approved (the button turns green then).')),
+      TourStep(target: TourKeys.agentButton('changes'), icon: Icons.difference_outlined, title: tr('Changes'),
+          body: tr('For an agent with its own workspace: the files it changed on its copy.')),
+      TourStep(target: TourKeys.agentButton('terminal'), icon: Icons.terminal_outlined, title: tr('Terminal'),
+          body: tr('A terminal inside its workspace, to look at or run its work yourself.')),
+      TourStep(target: TourKeys.agentButton('merge'), icon: Icons.merge_rounded, title: tr('Merge'),
+          body: tr('Brings the work from its workspace into the main project folder.')),
+      TourStep(target: TourKeys.agentButton('remove-workspace'), icon: Icons.delete_outline, title: tr('Delete workspace'),
+          body: tr('Deletes its private copy and branch. Work that was not merged is lost.')),
+      TourStep(target: TourKeys.agentButton('remove'), icon: Icons.person_remove_outlined, title: tr('Remove'),
+          body: tr('Stops the agent now and tells the team it left — unlike Release it does not wait. A removed agent can be deleted for good later.')),
+    ],
+    'plan' => [
+      TourStep(target: TourKeys.planList, icon: Icons.checklist_rounded, title: tr('The team plan'),
+          body: tr('The stages and tasks the team agreed on, who owns each and its state; the bar shows how far along it is. Agents update it as they work. Click a task to edit it; the bin deletes it.')),
+      TourStep(target: TourKeys.planAdd, icon: Icons.add_task_rounded, title: tr('Add a task'),
+          body: tr('Add a task yourself: describe it and give it to an agent — it appears in the plan and the agent is told.')),
+    ],
+    'reviews' => [
+      TourStep(target: TourKeys.revIntro, icon: Icons.fact_check_outlined, title: tr('Cross-review'),
+          body: tr('Every deliverable (a plan, an analysis, a draft…) is checked independently by agents of other vendors. You only need to step in when they disagree.')),
+      TourStep(target: TourKeys.revCard, icon: Icons.rate_review_outlined, title: tr('One review'),
+          body: tr('What was reviewed, by whom, which round, and its state (pending, agreed, changes requested, disputed). The author\'s reply to the points is shown below them.')),
+      TourStep(target: TourKeys.revVerdict, icon: Icons.how_to_vote_outlined, title: tr('Each reviewer\'s verdict'),
+          body: tr('Approve, minor or major changes, with their points. When reviewers disagree, “Rule” lets you decide; “Overrule” changes a decision already taken.')),
+    ],
+    'knowledge' => [
+      TourStep(target: TourKeys.kbList, icon: Icons.menu_book_outlined, title: tr('Shared knowledge'),
+          body: tr('Facts the team keeps for everyone: decisions, definitions, file locations, your requirements. Agents read it before they start and add to it as they go. Edit or delete any entry.')),
+      TourStep(target: TourKeys.kbAdd, icon: Icons.note_add_outlined, title: tr('Add an entry'),
+          body: tr('A short key (e.g. target-journal) and its content. Use it for anything every agent should know without being told again.')),
+    ],
+    'files' => [
+      TourStep(target: TourKeys.lockActive, icon: Icons.lock_outline_rounded, title: tr('Files being edited'),
+          body: tr('An agent locks a file while it edits it, so two never overwrite each other. Locks expire by themselves; “Force unlock” frees one that is stuck.')),
+      TourStep(target: TourKeys.lockZones, icon: Icons.folder_special_outlined, title: tr('Ownership zones'),
+          body: tr('Parts of the project that belong to one agent (e.g. analysis/** to the analyst). Others ask before changing them.')),
+      TourStep(target: TourKeys.lockReserve, icon: Icons.lock_clock_outlined, title: tr('Reserve a file'),
+          body: tr('Lock a file for one agent for some minutes — for example before you ask it to rewrite it.')),
+      TourStep(target: TourKeys.lockAssign, icon: Icons.assignment_ind_outlined, title: tr('Assign a zone'),
+          body: tr('Give an agent a folder or a pattern (src/api/**, docs/*.md) as its own.')),
+    ],
+    'stats' => [
+      TourStep(target: TourKeys.usePlans, icon: Icons.speed_rounded, title: tr('Your plans'),
+          body: tr('How much of each subscription is used in its current windows (5 hours, a week…) and when they reset. An agent whose plan runs out pauses and resumes by itself.')),
+      TourStep(target: TourKeys.useAgents, icon: Icons.table_chart_outlined, title: tr('Usage per agent'),
+          body: tr('Tokens in and out, cache reads and cost for each agent, against its limit.')),
+      TourStep(target: TourKeys.useLocks, icon: Icons.lock_outline_rounded, title: tr('Limits'),
+          body: tr('Set a token limit for the whole session or each agent: an agent that reaches it stops and tells you.')),
+      TourStep(target: TourKeys.useGuard, icon: Icons.shield_outlined, title: tr('Guardrails'),
+          body: tr('Stops for runaway work: a cap on time, turns or cost. When one triggers, the team pauses and asks you.')),
     ],
     _ => const [],
   };

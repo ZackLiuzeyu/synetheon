@@ -6,6 +6,7 @@ import '../core/i18n.dart';
 import '../core/models.dart';
 import 'agents.dart';
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 List<(int?, String)> _agentItems(DashboardState s, {bool unassigned = false, int? keep}) => [
@@ -60,6 +61,7 @@ class _PlanPanelState extends State<PlanPanel> {
       padding: const EdgeInsets.all(16),
       children: [
         CardBox(
+          key: TourKeys.planAdd,
           title: tr('Add task'),
           child: Row(
             children: [
@@ -83,6 +85,7 @@ class _PlanPanelState extends State<PlanPanel> {
           EmptyNote(tr('No plan yet — add the first task above.'))
         else
           CardBox(
+          key: TourKeys.planList,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             title: plan!.title,
             trailing: SizedBox(
@@ -217,6 +220,7 @@ class _KnowledgePanelState extends State<KnowledgePanel> {
       padding: const EdgeInsets.all(16),
       children: [
         CardBox(
+          key: TourKeys.kbAdd,
           title: _editing != null ? tr('Edit "{key}"', {'key': _editing}) : tr('Add knowledge'),
           child: Column(
             children: [
@@ -264,6 +268,7 @@ class _KnowledgePanelState extends State<KnowledgePanel> {
           EmptyNote(tr('No knowledge entries. Agents store decisions and discoveries here.'))
         else
           CardBox(
+          key: TourKeys.kbList,
             title: '${tr('Shared Knowledge')}  ${s.knowledge.length}',
             padding: EdgeInsets.zero,
             child: Column(
@@ -376,6 +381,7 @@ class _LocksPanelState extends State<LocksPanel> {
       padding: const EdgeInsets.all(16),
       children: [
         CardBox(
+          key: TourKeys.lockActive,
           title: '${tr('Active Locks')}  ${s.fileLocks.length}',
           padding: EdgeInsets.zero,
           child: s.fileLocks.isEmpty
@@ -437,6 +443,7 @@ class _LocksPanelState extends State<LocksPanel> {
                 ),
         ),
         CardBox(
+          key: TourKeys.lockZones,
           title: '${tr('Ownership Zones')}  ${s.fileOwnership.length}',
           padding: EdgeInsets.zero,
           child: s.fileOwnership.isEmpty
@@ -463,6 +470,7 @@ class _LocksPanelState extends State<LocksPanel> {
                 ),
         ),
         CardBox(
+          key: TourKeys.lockReserve,
           title: tr('Reserve a file for an agent'),
           child: Wrap(
             spacing: 8,
@@ -520,6 +528,7 @@ class _LocksPanelState extends State<LocksPanel> {
           ),
         ),
         CardBox(
+          key: TourKeys.lockAssign,
           title: tr('Assign ownership zone'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -621,7 +630,7 @@ class _UsagePanelState extends State<UsagePanel> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _PlanLimits(app: app),
+        KeyedSubtree(key: TourKeys.usePlans, child: _PlanLimits(app: app)),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -656,6 +665,7 @@ class _UsagePanelState extends State<UsagePanel> {
         ),
         const SizedBox(height: 14),
         CardBox(
+          key: TourKeys.useAgents,
           title: tr('Usage per agent'),
           padding: EdgeInsets.zero,
           child: SingleChildScrollView(
@@ -728,6 +738,7 @@ class _UsagePanelState extends State<UsagePanel> {
           ),
         ),
         CardBox(
+          key: TourKeys.useLocks,
           title: tr('Limit locks'),
           child: Column(
             children: [
@@ -767,6 +778,7 @@ class _UsagePanelState extends State<UsagePanel> {
         ),
         if (guardrails.isNotEmpty)
           CardBox(
+          key: TourKeys.useGuard,
             title: tr('Guardrails'),
             child: Column(
               children: [

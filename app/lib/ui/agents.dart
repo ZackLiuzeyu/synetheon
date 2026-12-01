@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 String agentTypeLabel(AppController app, Slot slot) {
@@ -155,7 +156,7 @@ class AgentsPanel extends StatelessWidget {
               for (final slot in s.slots)
                 SizedBox(
                   width: w,
-                  child: _AgentCard(app: app, slot: slot),
+                  child: _AgentCard(app: app, slot: slot, tour: slot == s.slots.first),
                 ),
             ],
           ),
@@ -166,9 +167,12 @@ class AgentsPanel extends StatelessWidget {
 }
 
 class _AgentCard extends StatelessWidget {
-  const _AgentCard({required this.app, required this.slot});
+  const _AgentCard({required this.app, required this.slot, this.tour = false});
   final AppController app;
   final Slot slot;
+
+  /// The first card carries the guided tour's markers
+  final bool tour;
 
   @override
   Widget build(BuildContext context) {
@@ -187,8 +191,10 @@ class _AgentCard extends StatelessWidget {
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.bold),
       );
       final onPressed = enabled ? () => agentAction(context, app, kind, slot) : null;
+      final key = tour ? TourKeys.agentButton(kind) : null;
       return filled
           ? FilledButton(
+              key: key,
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -197,7 +203,7 @@ class _AgentCard extends StatelessWidget {
               onPressed: onPressed,
               child: Text(tr(label)),
             )
-          : OutlinedButton(style: style, onPressed: onPressed, child: Text(tr(label)));
+          : OutlinedButton(key: key, style: style, onPressed: onPressed, child: Text(tr(label)));
     }
 
     final wsActions = slot.workspace == null
@@ -237,6 +243,7 @@ class _AgentCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            key: tour ? TourKeys.agentHead : null,
             children: [
               Avatar.slot(slot, size: 38),
               const SizedBox(width: 10),
@@ -257,6 +264,7 @@ class _AgentCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Wrap(
+            key: tour ? TourKeys.agentBadges : null,
             spacing: 6,
             runSpacing: 6,
             children: [
@@ -275,6 +283,7 @@ class _AgentCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Tooltip(
+            key: tour ? TourKeys.agentSeat : null,
             message: tr("slot id = stable seat in the session; peer id = the running process's registration"),
             child: Text(
               tr('slot #{id} · peer {peer}', {'id': slot.id, 'peer': slot.peerId ?? '—'}),
@@ -284,6 +293,7 @@ class _AgentCard extends StatelessWidget {
           if (slot.usedTokens > 0 || slot.costUsd > 0) ...[
             const SizedBox(height: 4),
             Text(
+              key: tour ? TourKeys.agentUsage : null,
               [
                 tr('{in} in / {out} out', {'in': fmtTokens(slot.inputTokens), 'out': fmtTokens(slot.outputTokens)}),
                 if (slot.costUsd > 0) fmtUsd(slot.costUsd),

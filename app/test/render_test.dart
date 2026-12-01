@@ -393,7 +393,7 @@ void main() {
     });
   }
 
-  for (final tab in ['chat', 'activity', 'changes', 'terminal']) {
+  for (final tab in ['chat', 'activity', 'changes', 'terminal', 'agents', 'plan', 'reviews', 'knowledge', 'files', 'stats']) {
     testWidgets('tab tour $tab', (tester) async {
       await boot(tester, const Size(1440, 900));
       app.setTab(tab);
