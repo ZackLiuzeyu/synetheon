@@ -69,7 +69,7 @@ class SetupModel extends ChangeNotifier {
     checking = true;
     notifyListeners();
     try {
-      final r = await app.api!.post('/api/setup/status', {});
+      final r = await app.api!.post('setup/status', {});
       tools = [for (final t in ((r as Map)['tools'] as List)) SetupTool((t as Map).cast())];
       error = null;
     } catch (e) {
@@ -86,7 +86,7 @@ class SetupModel extends ChangeNotifier {
     tests.remove(id);
     notifyListeners();
     try {
-      tests[id] = SetupTest(((await app.api!.post('/api/setup/test', {'id': id})) as Map).cast());
+      tests[id] = SetupTest(((await app.api!.post('setup/test', {'id': id})) as Map).cast());
     } catch (e) {
       tests[id] = SetupTest({'ok': false, 'reply': '$e'});
     } finally {

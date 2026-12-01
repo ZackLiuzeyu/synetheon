@@ -40,7 +40,7 @@ class _RemoteAccessPanelState extends State<RemoteAccessPanel> {
       error = null;
     });
     try {
-      s = ((await app.api!.post('/api/share/$action', {})) as Map).cast();
+      s = ((await app.api!.post('share/$action', {})) as Map).cast();
     } catch (e) {
       error = '$e'.replaceFirst('Exception: ', '');
     } finally {
