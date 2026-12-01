@@ -68,5 +68,6 @@ export function skillsBriefing(names: string[]): string {
     "TEAM SKILLS:",
     ...names.map((n) => `- ${n}: read ${skillPath(n)}/SKILL.md now, before any other work, and follow it; open the files under ${skillPath(n)}/references/ when the skill points to them.`),
     "These are the team's working standard: the hard rules in a skill override your habits.",
+    "Their scripts and templates (md2docx.py, assemble_figure.R, theme_pub.R…) are in .claude/skills/<skill>/templates/ inside this project: use them from there, never search your home folder for them.",
   ].join("\n");
 }

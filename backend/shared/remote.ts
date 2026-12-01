@@ -85,13 +85,14 @@ echo "pushed scripts to ${r.host}:~/${dir}"
 `,
     "lab-pull.sh": `#!/bin/bash
 # Bring results back from the server: results/, figures/ and logs/ (raw data stays there).
+# A local file newer than the server's copy (edited here since) is kept, not overwritten.
 # Or name paths: tools/lab-pull.sh results/summary.md figures/panels
 here="$(cd "$(dirname "$0")/.." && pwd)"
 SSH="ssh ${SSH_OPTS}"
 if [ $# -gt 0 ]; then
-  for p in "$@"; do mkdir -p "$here/$(dirname "$p")"; rsync -az -e "$SSH" "${r.host}:${dir}/$p" "$here/$p"; done
+  for p in "$@"; do mkdir -p "$here/$(dirname "$p")"; rsync -azu -e "$SSH" "${r.host}:${dir}/$p" "$here/$p"; done
 else
-  for d in results figures logs; do rsync -az -e "$SSH" --exclude '*.rds' --exclude '*.RData' --max-size=50m "${r.host}:${dir}/$d/" "$here/$d/" 2>/dev/null || true; done
+  for d in results figures logs; do rsync -azu -e "$SSH" --exclude '*.rds' --exclude '*.RData' --max-size=50m "${r.host}:${dir}/$d/" "$here/$d/" 2>/dev/null || true; done
 fi
 echo "pulled from ${r.host}:~/${dir}"
 `,

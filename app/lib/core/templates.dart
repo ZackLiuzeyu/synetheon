@@ -66,7 +66,7 @@ const researchTemplates = <TeamTemplate>[
         '调研与主笔',
         roleLeadWriter,
         '负责背景调研和全文写作：① 按 research-proposal 技能做规范化文献检索：PICO/PECO → 检索式（MeSH+自由词，S1–S6 六组）→ search_literature 检索并记录 proposal/search_log.md → 筛选 screening.md → 证据图谱 evidence_map.md → 六类空白分析；'
-            '② 提出 3–5 个候选选题，按创新性、临床意义、可行性（锚定分值+证据+淘汰标准）打分写 topic-shortlist.md，我选定后写开题报告 proposal.md；'
+            '② 提出 3–5 个候选选题，按创新性、临床意义、可行性（锚定分值+证据+淘汰标准）打分写 topic-shortlist.md；每个候选主目标先只用发现集做信号预试验（效应量、CI、留一队列验证），预期答案是「没有增量」或信号不能跨队列迁移的不作为主目标；把备选方案交我选，我选定后写开题报告 proposal.md；'
             '③ 分析完成后按 medical-paper 的 house-style（导师风格）写作，数字只引用 results/summary.md；④ 按目标期刊（journal_guide）整理投稿材料（md2docx.py 出 Word、投稿信、声明）。$_cite$_gate',
       ),
       TemplateAgent(
@@ -74,7 +74,7 @@ const researchTemplates = <TeamTemplate>[
         '数据分析',
         roleAnalyst,
         '负责全部分析（数据量大的活都归你）：按 bioinformatics-analysis 技能先写 analysis/PLAN.md（预设主要比较、协变量、阈值、多重校正）交审核和我确认；数据下载与 QC 报告；每个目标一个脚本，固定随机种子，'
-            '输出 results/ 表格与 figures/panels/ 小图（$_figures）；关键结果用 request_review(kind=analysis) 交给另一家独立复算，AUC≥0.95 必须先查泄漏与过拟合；最后写 results/summary.md（每个数字→脚本→文件）。$_gate',
+            '输出 results/ 表格与 figures/panels/ 小图（$_figures）；关键结果用 request_review(kind=analysis) 交给另一家独立复算，AUC≥0.95 必须先查泄漏与过拟合；最后写 results/summary.md（每个数字→脚本→文件）。主要结果出来后由主编交我决定：继续成文，还是换一个备选题目继续分析；我回复「成文」之前不写稿。$_gate',
       ),
       TemplateAgent(
         'claude',
@@ -88,13 +88,14 @@ const researchTemplates = <TeamTemplate>[
       '主编·审核: 阶段0 与我确认方向、数据范围、目标期刊与时间',
       '调研与主笔: 阶段1 PICO 与检索策略、检索记录',
       '调研与主笔: 阶段1 筛选、证据图谱与空白分析',
-      '调研与主笔: 阶段2 候选选题三维打分 → 审核 → 我选题',
+      '调研与主笔: 阶段2 候选选题三维打分与信号预试验 → 审核 → 我从备选方案中选题',
       '调研与主笔: 阶段3 开题报告 → 审核 → 我确认',
       '数据分析: 阶段4 分析计划 PLAN.md → 审核 → 我确认',
       '数据分析: 阶段4 数据下载与质控报告',
       '数据分析: 阶段4 主要分析（关键结果交叉复算）',
       '数据分析: 阶段4 敏感性分析与独立队列验证',
-      '数据分析: 阶段4 图表（按期刊规格）与 results/summary.md → 审核 → 我确认',
+      '数据分析: 阶段4 图表（按期刊规格）与 results/summary.md → 审核',
+      '主编·审核: 阶段4 结果汇报 → 我决定：继续成文，或换一个备选题目继续分析',
       '调研与主笔: 阶段5 方法与结果（导师风格）',
       '调研与主笔: 阶段5 引言、讨论、结论、摘要与题目',
       '调研与主笔: 阶段5 参考文献全量核查',
