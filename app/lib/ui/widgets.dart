@@ -187,6 +187,82 @@ class Dot extends StatelessWidget {
   );
 }
 
+/// The house ornament: a small gold diamond, optionally between two hairline rules.
+class Ornament extends StatelessWidget {
+  const Ornament({super.key, this.size = 5, this.color, this.rules = 0});
+  final double size;
+  final Color? color;
+  final double rules;
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppColors.accent(context);
+    final d = Transform.rotate(angle: 0.7854, child: Container(width: size, height: size, color: c));
+    if (rules <= 0) return SizedBox(width: size * 1.5, height: size * 1.5, child: Center(child: d));
+    final line = Container(width: rules, height: 0.8, color: c.withValues(alpha: 0.7));
+    return Row(mainAxisSize: MainAxisSize.min, children: [line, const SizedBox(width: 7), d, const SizedBox(width: 7), line]);
+  }
+}
+
+/// The house press: no ripple. A soft gold wash on hover, a deeper one and a slight sink on
+/// press, a hand cursor. For clickable areas that are not buttons (top-bar items, cards, rows).
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child, this.onTap, this.padding = EdgeInsets.zero, this.radius = AppRadius.button, this.selected = false, this.tooltip});
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsets padding;
+  final double radius;
+  final bool selected;
+  final String? tooltip;
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _hover = false, _down = false;
+  @override
+  Widget build(BuildContext context) {
+    final gold = AppColors.accent(context);
+    final on = widget.onTap != null;
+    final wash = !on
+        ? Colors.transparent
+        : _down
+        ? gold.withValues(alpha: 0.20)
+        : _hover || widget.selected
+        ? gold.withValues(alpha: 0.10)
+        : Colors.transparent;
+    Widget w = MouseRegion(
+      cursor: on ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = _down = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: on ? (_) => setState(() => _down = true) : null,
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: on ? (_) => setState(() => _down = false) : null,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _down ? 0.97 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            padding: widget.padding,
+            decoration: BoxDecoration(
+              color: wash,
+              borderRadius: BorderRadius.circular(widget.radius),
+              border: Border.all(color: _hover && on ? gold.withValues(alpha: 0.35) : Colors.transparent, width: 0.8),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+    if (widget.tooltip != null) w = Tooltip(message: widget.tooltip!, child: w);
+    return w;
+  }
+}
+
 class UsageBar extends StatelessWidget {
   const UsageBar(this.percent, {super.key});
   final double percent;
@@ -197,14 +273,14 @@ class UsageBar extends StatelessWidget {
         ? Palette.red
         : v >= 80
         ? Palette.yellow
-        : Palette.blue;
+        : AppColors.accent(context);
     return Tooltip(
       message: '${v.round()}%',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.circular(2),
         child: LinearProgressIndicator(
           value: v / 100,
-          minHeight: 6,
+          minHeight: 4,
           color: color,
           backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.5),
         ),
@@ -241,10 +317,12 @@ class CardBox extends StatelessWidget {
               ),
               child: Row(
                 children: [
+                  Ornament(size: 5, color: AppColors.accent(context)),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      title!.toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(letterSpacing: 0.6, fontWeight: FontWeight.w700, color: theme.hintColor),
+                      title!,
+                      style: AppFonts.title.copyWith(fontSize: 13.5, letterSpacing: 1, color: theme.colorScheme.onSurface),
                     ),
                   ),
                   ?trailing,
@@ -269,10 +347,12 @@ class EmptyNote extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Ornament(size: 5, color: AppColors.accent(context), rules: 22),
+          const SizedBox(height: 12),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).hintColor),
+            style: TextStyle(color: Theme.of(context).hintColor, letterSpacing: 0.6, height: 1.6),
           ),
           if (action != null) ...[const SizedBox(height: 12), action!],
         ],

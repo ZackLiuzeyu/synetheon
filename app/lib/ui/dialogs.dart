@@ -2104,6 +2104,16 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
           selected: {app.themeMode},
           onSelectionChanged: (s) => update(() => app.setTheme(s.first)),
         ),
+        const SizedBox(height: 10),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: app.planMeterOn,
+          onChanged: (v) => update(() => app.setPlanMeter(v ?? true)),
+          title: Text(tr('Show plan usage in the top bar')),
+          subtitle: Text(tr('One gauge per logged-in agent CLI; click it for the details.'), style: TextStyle(fontSize: 12, color: Theme.of(ctx).hintColor)),
+        ),
       ],
     ),
     onSubmit: () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,35 +10,80 @@ import 'style.dart';
 /// a gold ring draws itself round the seal, the name rises in serif as its spacing closes,
 /// gold rules open from a diamond, the Latin name follows, and the veil lifts.
 class LaunchSplash extends StatefulWidget {
-  const LaunchSplash({super.key, required this.child, this.duration = const Duration(milliseconds: 2600)});
+  const LaunchSplash({
+    super.key,
+    required this.child,
+    this.ready = true,
+    this.intro = const Duration(milliseconds: 2200),
+    this.outro = const Duration(milliseconds: 520),
+    this.maxHold = const Duration(seconds: 25),
+  });
   final Widget child;
-  final Duration duration;
+
+  /// The first real screen can be shown (connected, or there is an error to show). Until then the
+  /// splash holds after its intro, a gold arc circling the seal, so nothing half-ready flashes.
+  final bool ready;
+  final Duration intro;
+  final Duration outro;
+  final Duration maxHold;
 
   @override
   State<LaunchSplash> createState() => _LaunchSplashState();
 }
 
-class _LaunchSplashState extends State<LaunchSplash> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
+class _LaunchSplashState extends State<LaunchSplash> with TickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(vsync: this, duration: widget.intro);
+  late final AnimationController _wait = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+  late final AnimationController _out = AnimationController(vsync: this, duration: widget.outro);
   bool _done = false;
+  bool _gaveUp = false;
+  Timer? _holdLimit;
 
   @override
   void initState() {
     super.initState();
-    _c.forward().whenComplete(() {
-      if (mounted) setState(() => _done = true);
+    _in.forward().whenComplete(_maybeLeave);
+    _out.addStatusListener((s) {
+      if (s == AnimationStatus.completed && mounted) {
+        _holdLimit?.cancel();
+        setState(() => _done = true);
+      }
+    });
+    _holdLimit = Timer(widget.intro + widget.maxHold, () {
+      if (!mounted || _done) return;
+      _gaveUp = true;
+      _maybeLeave();
     });
   }
 
   @override
+  void didUpdateWidget(LaunchSplash old) {
+    super.didUpdateWidget(old);
+    if (widget.ready && !old.ready) _maybeLeave();
+  }
+
+  void _maybeLeave() {
+    if (!mounted || _done || _out.isAnimating || !_in.isCompleted) return;
+    if (widget.ready || _gaveUp) {
+      _wait.stop();
+      _out.forward();
+    } else if (!_wait.isAnimating) {
+      _wait.repeat();
+    }
+  }
+
+  @override
   void dispose() {
-    _c.dispose();
+    _holdLimit?.cancel();
+    _in.dispose();
+    _wait.dispose();
+    _out.dispose();
     super.dispose();
   }
 
-  /// 0→1 over [a, b] of the timeline, eased
+  /// 0→1 over [a, b] of the intro, eased
   double _seg(double a, double b, [Curve curve = Curves.easeOutCubic]) =>
-      curve.transform(((_c.value - a) / (b - a)).clamp(0.0, 1.0));
+      curve.transform(((_in.value - a) / (b - a)).clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context) {
@@ -49,18 +95,20 @@ class _LaunchSplashState extends State<LaunchSplash> with SingleTickerProviderSt
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
+        // The first screen is built underneath only once it is the real one
+        if (widget.ready || _gaveUp) widget.child else ColoredBox(color: paper),
         AnimatedBuilder(
-          animation: _c,
+          animation: Listenable.merge([_in, _wait, _out]),
           builder: (context, _) {
-            final ring = _seg(0.00, 0.34, Curves.easeInOutCubic);
-            final seal = _seg(0.06, 0.34);
-            final name = _seg(0.26, 0.58);
-            final rules = _seg(0.46, 0.72, Curves.easeInOutCubic);
-            final latin = _seg(0.56, 0.78);
-            final veil = 1 - _seg(0.84, 1.0, Curves.easeInCubic);
+            final ring = _seg(0.00, 0.40, Curves.easeInOutCubic);
+            final seal = _seg(0.08, 0.40);
+            final name = _seg(0.32, 0.70);
+            final rules = _seg(0.56, 0.86, Curves.easeInOutCubic);
+            final latin = _seg(0.68, 0.95);
+            final veil = 1 - Curves.easeInCubic.transform(_out.value);
+            final orbit = _wait.isAnimating ? _wait.value : null;
             return IgnorePointer(
-              ignoring: _c.value > 0.84,
+              ignoring: _out.value > 0.3,
               child: Opacity(
                 opacity: veil,
                 // Its own Material: the splash sits above the first page, outside any Scaffold
@@ -68,21 +116,21 @@ class _LaunchSplashState extends State<LaunchSplash> with SingleTickerProviderSt
                   color: paper,
                   child: Center(
                     child: Transform.scale(
-                      scale: 1 + 0.015 * (1 - veil),
+                      scale: 1 + 0.02 * (1 - veil),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           SizedBox(
-                            width: 104,
-                            height: 104,
+                            width: 116,
+                            height: 116,
                             child: CustomPaint(
-                              painter: _RingPainter(progress: ring, color: gold),
+                              painter: _RingPainter(progress: ring, color: gold, orbit: orbit),
                               child: Center(
                                 child: Opacity(
                                   opacity: seal,
                                   child: Transform.scale(
                                     scale: 0.9 + 0.1 * seal,
-                                    child: Image.asset('assets/logo.png', width: 60, height: 60, filterQuality: FilterQuality.medium),
+                                    child: Image.asset('assets/logo.png', width: 72, height: 72, filterQuality: FilterQuality.medium),
                                   ),
                                 ),
                               ),
@@ -110,7 +158,7 @@ class _LaunchSplashState extends State<LaunchSplash> with SingleTickerProviderSt
                             opacity: latin,
                             child: Text(
                               'SYNETHEON',
-                              style: TextStyle(fontSize: 11.5, letterSpacing: 6 + 2 * (1 - latin), color: gold, fontWeight: FontWeight.w600),
+                              style: AppFonts.title.copyWith(fontSize: 11.5, letterSpacing: 6 + 2 * (1 - latin), color: gold),
                             ),
                           ),
                         ],
@@ -129,9 +177,12 @@ class _LaunchSplashState extends State<LaunchSplash> with SingleTickerProviderSt
 
 /// A hairline circle drawn clockwise from the top, with a faint inner ring once it closes.
 class _RingPainter extends CustomPainter {
-  _RingPainter({required this.progress, required this.color});
+  _RingPainter({required this.progress, required this.color, this.orbit});
   final double progress;
   final Color color;
+
+  /// While waiting for the app: 0→1, a short bright arc circling the ring
+  final double? orbit;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -150,10 +201,18 @@ class _RingPainter extends CustomPainter {
         ..strokeWidth = 0.6;
       canvas.drawCircle(c, r - 5, inner);
     }
+    if (orbit != null) {
+      final glow = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2 + 2 * math.pi * orbit!, math.pi / 5, false, glow);
+    }
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress || old.color != color;
+  bool shouldRepaint(_RingPainter old) => old.progress != progress || old.color != color || old.orbit != orbit;
 }
 
 /// Two gold rules opening outward from a small diamond.

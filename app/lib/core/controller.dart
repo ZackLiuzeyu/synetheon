@@ -33,6 +33,9 @@ class AppController extends ChangeNotifier {
   final notifier = Notifier();
   bool notificationsOn = true;
 
+  /// The top bar shows the plan usage of every logged-in CLI (Settings can hide it)
+  bool planMeterOn = true;
+
   // --- Settings (persisted) ---
   ConnMode mode = ConnMode.local;
   String remoteUrl = 'http://127.0.0.1:7900';
@@ -54,6 +57,7 @@ class AppController extends ChangeNotifier {
     I18n.lang = lang ?? (WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'zh' ? 'zh' : 'en');
     showSystem = prefs.getBool('showSystem') ?? false;
     notificationsOn = prefs.getBool('notifications') ?? true;
+    planMeterOn = prefs.getBool('planMeter') ?? true;
     liveExpanded = prefs.getBool('liveExpanded') ?? true;
   }
 
@@ -97,6 +101,13 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPlanMeter(bool on) {
+    planMeterOn = on;
+    prefs.setBool('planMeter', on);
+    if (on) loadPlanUsage();
+    notifyListeners();
+  }
+
   void setLang(String l) {
     I18n.lang = l;
     prefs.setString('lang', l);
@@ -109,7 +120,7 @@ class AppController extends ChangeNotifier {
   StreamSubscription<dynamic>? _wsSub;
   WsStatus wsStatus = WsStatus.connecting;
   int _wsAttempt = 0;
-  Timer? _reconnect, _keepalive, _livePoll, _activityPoll, _clock, _gitPoll;
+  Timer? _reconnect, _keepalive, _livePoll, _activityPoll, _clock, _gitPoll, _planPoll;
   bool connectFailed = false;
 
   String get serverUrl => mode == ConnMode.local ? 'http://127.0.0.1:$port' : remoteUrl;
@@ -338,6 +349,7 @@ class AppController extends ChangeNotifier {
     _livePoll?.cancel();
     _activityPoll?.cancel();
     _clock?.cancel();
+    _planPoll?.cancel();
     _gitPoll?.cancel();
     _gitPoll = Timer.periodic(const Duration(seconds: 5), (_) {
       if (activeTab == 'changes' || DateTime.now().difference(_gitAt).inSeconds >= 20) loadGit();
@@ -348,7 +360,12 @@ class AppController extends ChangeNotifier {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (liveData.values.any((l) => l.busy) || (state?.fileLocks.isNotEmpty ?? false)) notifyListeners();
     });
+    // Logged-in CLIs are found by reading their plans; the meter follows them every few minutes
     loadPlanUsage();
+    _planPoll?.cancel();
+    _planPoll = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (planMeterOn) loadPlanUsage();
+    });
   }
 
   Future<void> _pollLive() async {
@@ -659,6 +676,7 @@ class AppController extends ChangeNotifier {
     _livePoll?.cancel();
     _activityPoll?.cancel();
     _clock?.cancel();
+    _planPoll?.cancel();
     _gitPoll?.cancel();
     _closeAllTerminals();
     if (backend.status == BackendStatus.running) await backend.stop();

@@ -921,49 +921,72 @@ class _PlanLimits extends StatelessWidget {
   }
 }
 
-/// Top-bar chips: the fullest window of each provider.
+/// Top-bar gauges: one gold ring per logged-in CLI, filled to its fullest plan window.
 class PlanMeter extends StatelessWidget {
   const PlanMeter({super.key, required this.app});
   final AppController app;
   @override
   Widget build(BuildContext context) {
+    if (!app.planMeterOn) return const SizedBox.shrink();
     final shown = (app.planUsage ?? []).where((p) => p.ok && p.windows.isNotEmpty).toList();
     if (shown.isEmpty) return const SizedBox.shrink();
-    return InkWell(
+    final theme = Theme.of(context);
+    final gold = AppColors.accent(context);
+    return Pressable(
       onTap: () => app.setTab('stats'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final p in shown)
+          for (final (i, p) in shown.indexed) ...[
+            if (i > 0) Container(width: 0.8, height: 14, margin: const EdgeInsets.symmetric(horizontal: 8), color: theme.dividerColor),
             () {
               final ws = [...p.windows.where((w) => w.usedPercent != null)]..sort((a, b) => b.usedPercent!.compareTo(a.usedPercent!));
-              final v = (ws.isNotEmpty ? ws.first.usedPercent! : 0).round();
-              final color = v >= 95
-                  ? Palette.red
-                  : v >= 80
-                  ? Palette.yellow
-                  : Theme.of(context).hintColor;
+              final v = (ws.isNotEmpty ? ws.first.usedPercent! : 0).clamp(0, 100).toDouble();
+              final color = v >= 95 ? Palette.red : v >= 80 ? Palette.yellow : gold;
               return Tooltip(
-                message:
-                    '${planNames[p.provider]}\n${p.windows.map((w) => '${tr(w.label)}: ${w.usedPercent == null ? '—' : '${w.usedPercent!.round()}%'}').join('\n')}',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Avatar(name: p.provider, color: Palette.grey, size: 16, type: null),
-                      const SizedBox(width: 3),
-                      Text(
-                        '$v%',
-                        style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600),
+                message: '${planNames[p.provider]}\n${p.windows.map((w) => '${tr(w.label)}: ${w.usedPercent == null ? '—' : '${w.usedPercent!.round()}%'}').join('\n')}',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CustomPaint(
+                        painter: _GaugePainter(value: v / 100, color: color, track: theme.dividerColor),
+                        child: Center(
+                          child: Text(
+                            const {'claude': 'C', 'codex': 'X', 'gemini': 'G'}[p.provider] ?? p.provider.characters.first.toUpperCase(),
+                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text('${v.round()}%', style: TextStyle(fontSize: 12, color: v >= 80 ? color : theme.hintColor, fontWeight: FontWeight.w600, letterSpacing: 0.3)),
+                  ],
                 ),
               );
             }(),
+          ],
         ],
       ),
     );
   }
+}
+
+class _GaugePainter extends CustomPainter {
+  _GaugePainter({required this.value, required this.color, required this.track});
+  final double value;
+  final Color color;
+  final Color track;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.shortestSide / 2 - 1.2);
+    canvas.drawArc(rect, 0, 6.2832, false, Paint()..color = track..style = PaintingStyle.stroke..strokeWidth = 1.6);
+    canvas.drawArc(rect, -1.5708, 6.2832 * value, false, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 1.8..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(_GaugePainter o) => o.value != value || o.color != color || o.track != track;
 }

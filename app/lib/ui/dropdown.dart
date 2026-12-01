@@ -78,7 +78,7 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
 
   /// Width the longest label needs (matches the item widget's padding, icon and check mark)
   double _requiredMenuWidth(BuildContext context, bool isMobile) {
-    final double fontSize = isMobile ? 15.0 : 12.0;
+    final double fontSize = isMobile ? 15.0 : 13.0;
     final double iconSize = isMobile ? 22.0 : 14.0;
     final scaler = MediaQuery.textScalerOf(context);
     double widest = 0;
@@ -159,15 +159,15 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final double borderRadius = isMobile ? 16.0 : 10.0;
+    final double borderRadius = isMobile ? 12.0 : 8.0;
     final double iconSize = isMobile ? 22.0 : 14.0;
     final double fontSize = isMobile ? 15.0 : 12.0;
-    final selectedColor = AppColors.primary(context);
+    final selectedColor = AppColors.accent(context);
 
     showGeneralDialog(
       context: context,
       useRootNavigator: true,
-      barrierColor: Colors.black.withValues(alpha: isDark ? 0.3 : 0.12),
+      barrierColor: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
       barrierDismissible: true,
       barrierLabel: 'menu',
       transitionDuration: const Duration(milliseconds: 180),
@@ -200,17 +200,16 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
                         child: Container(
                           width: menuWidth,
                           constraints: BoxConstraints(maxHeight: menuHeight),
+                          // Paper (ink at night) with a gold hairline and a warm shadow
                           decoration: BoxDecoration(
-                            color: isDark ? AppColors.cardBackground(context, isDark: true) : Colors.white,
+                            color: AppColors.cardBackground(context),
                             borderRadius: BorderRadius.circular(borderRadius),
-                            border: isDark
-                                ? Border.all(color: AppColors.borderColor(context, isDark: true), width: 0.8)
-                                : Border.all(color: Colors.black.withValues(alpha: 0.1), width: 0.6),
+                            border: Border.all(color: selectedColor.withValues(alpha: isDark ? 0.45 : 0.5), width: 0.8),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.15),
-                                blurRadius: isMobile ? 20 : 14,
-                                offset: isMobile ? const Offset(0, 8) : const Offset(0, 6),
+                                color: (isDark ? Colors.black : const Color(0xFF5A4520)).withValues(alpha: isDark ? 0.5 : 0.14),
+                                blurRadius: isMobile ? 22 : 18,
+                                offset: const Offset(0, 8),
                               ),
                             ],
                           ),
@@ -224,7 +223,10 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
                                 children: [
                                   for (final item in widget.items) ...[
                                     if (item.dividerBefore)
-                                      Divider(height: 9, thickness: 1, color: isDark ? Colors.white24 : Colors.black12),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                        child: Divider(height: 1, thickness: 0.8, color: selectedColor.withValues(alpha: 0.3)),
+                                      ),
                                     GlassDropdownItemWidget<T>(
                                       item: item,
                                       isSelected: item.value == widget.selectedValue,
@@ -233,8 +235,8 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
                                       fontSize: fontSize,
                                       iconSize: iconSize,
                                       selectedColor: selectedColor,
-                                      defaultTextColor: isDark ? Colors.white : Colors.black87,
-                                      defaultIconColor: isDark ? Colors.white70 : Colors.black87,
+                                      defaultTextColor: Theme.of(context).colorScheme.onSurface,
+                                      defaultIconColor: Theme.of(context).hintColor,
                                       onTap: () {
                                         Navigator.pop(context);
                                         widget.onSelected(item.value);
@@ -277,14 +279,10 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
             foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              color: _isButtonHovered && onTap != null
-                  ? (isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08))
-                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.input),
+              color: _isButtonHovered && onTap != null ? AppColors.accent(context).withValues(alpha: 0.09) : Colors.transparent,
               border: Border.all(
-                color: _isButtonHovered && onTap != null
-                    ? (isDark ? Colors.white.withValues(alpha: 0.28) : Colors.black.withValues(alpha: 0.16))
-                    : Colors.transparent,
+                color: _isButtonHovered && onTap != null ? AppColors.accent(context).withValues(alpha: 0.4) : Colors.transparent,
                 width: 1.0,
               ),
             ),
@@ -295,8 +293,10 @@ class _GlassDropdownButtonState<T> extends State<GlassDropdownButton<T>> {
     } else {
       button = InkWell(
         onTap: onTap,
-        customBorder: const CircleBorder(),
-        hoverColor: isDark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.09),
+        customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+        splashFactory: NoSplash.splashFactory,
+        hoverColor: AppColors.accent(context).withValues(alpha: isDark ? 0.16 : 0.10),
+        highlightColor: AppColors.accent(context).withValues(alpha: 0.2),
         child: Padding(padding: widget.padding ?? const EdgeInsets.all(8.0), child: widget.icon),
       );
     }
@@ -345,12 +345,12 @@ class _GlassDropdownItemWidgetState<T> extends State<GlassDropdownItemWidget<T>>
     final enabled = widget.item.enabled;
     final hovered = _isHovered && enabled;
     final Color backgroundColor = hovered
-        ? (widget.isDark ? Colors.white.withValues(alpha: 0.15) : Colors.black.withValues(alpha: 0.08))
+        ? widget.selectedColor.withValues(alpha: widget.isDark ? 0.16 : 0.11)
         : widget.isSelected
-        ? widget.selectedColor.withValues(alpha: widget.isDark ? 0.18 : 0.08)
+        ? widget.selectedColor.withValues(alpha: widget.isDark ? 0.10 : 0.06)
         : Colors.transparent;
-    final textColor = widget.isSelected ? widget.selectedColor : (widget.item.textColor ?? widget.defaultTextColor);
-    final iconColor = widget.isSelected
+    final textColor = widget.item.textColor ?? widget.defaultTextColor;
+    final iconColor = hovered || widget.isSelected
         ? widget.selectedColor
         : (widget.item.iconColor ?? widget.item.textColor ?? widget.defaultIconColor);
 
@@ -370,17 +370,13 @@ class _GlassDropdownItemWidgetState<T> extends State<GlassDropdownItemWidget<T>>
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
               curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              padding: EdgeInsets.symmetric(horizontal: widget.isMobile ? 14 : 10, vertical: widget.isMobile ? 10 : 7),
+              margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              padding: EdgeInsets.symmetric(horizontal: widget.isMobile ? 14 : 11, vertical: widget.isMobile ? 10 : 8),
+              // A gold rule at the left marks the row under the pointer or the chosen one
               decoration: BoxDecoration(
                 color: backgroundColor,
-                borderRadius: BorderRadius.circular(widget.isMobile ? 10 : 7),
-                border: Border.all(
-                  color: hovered
-                      ? (widget.isDark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.08))
-                      : Colors.transparent,
-                  width: 0.8,
-                ),
+                borderRadius: BorderRadius.circular(widget.isMobile ? 8 : 5),
+                border: Border(left: BorderSide(color: hovered || widget.isSelected ? widget.selectedColor : Colors.transparent, width: 2)),
               ),
               child: Row(
                 children: [
@@ -394,12 +390,14 @@ class _GlassDropdownItemWidgetState<T> extends State<GlassDropdownItemWidget<T>>
                       style: TextStyle(
                         fontSize: widget.fontSize,
                         fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.normal,
+                        letterSpacing: 0.3,
                         color: textColor,
                       ),
                       softWrap: true,
                     ),
                   ),
-                  if (widget.isSelected) Icon(Icons.check, color: widget.selectedColor, size: widget.iconSize),
+                  if (widget.isSelected)
+                    Transform.rotate(angle: 0.7854, child: Container(width: 5.5, height: 5.5, color: widget.selectedColor)),
                 ],
               ),
             ),

@@ -17,6 +17,7 @@ import 'package:multiagents_app/core/controller.dart';
 import 'package:multiagents_app/core/i18n.dart';
 import 'package:multiagents_app/core/models.dart';
 import 'package:multiagents_app/main.dart';
+import 'package:multiagents_app/ui/dialogs.dart';
 import 'package:multiagents_app/ui/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -160,6 +161,10 @@ const _sample = {
 
 const _root = ValueKey('root');
 
+void unawaitedDialog(Future<void> Function() f) {
+  f();
+}
+
 void main() {
   late AppController app;
   final out = Platform.environment['MA_OUT'];
@@ -169,6 +174,7 @@ void main() {
     await _font('Roboto', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
     await _font('PingFang SC', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
     await _font('Menlo', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf');
+    await _font('Songti SC', '/System/Library/Fonts/Supplemental/Songti.ttc');
     final root = Platform.environment['FLUTTER_ROOT'] ?? '/Users/liuzeyu/development/flutter';
     await _font('MaterialIcons', '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
     await I18n.load();
@@ -275,6 +281,35 @@ void main() {
     app.state = DashboardState({..._sample, 'sessionId': null, 'session': null});
     await boot(tester, const Size(1440, 900));
     await shot(tester, 'desktop_welcome');
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('dialog new team ${dark ? 'dark' : 'light'}', (tester) async {
+      if (dark) app.setTheme(ThemeMode.dark);
+      await boot(tester, const Size(1440, 900));
+      await tester.pumpAndSettle();
+      unawaitedDialog(() => newTeamDialog(tester.element(find.byType(Scaffold).first), app));
+      await shot(tester, 'dialog_newteam_${dark ? 'dark' : 'light'}');
+    });
+  }
+
+  testWidgets('dialog settings', (tester) async {
+    await boot(tester, const Size(1440, 900));
+    await tester.pumpAndSettle();
+    unawaitedDialog(() => appSettingsDialog(tester.element(find.byType(Scaffold).first), app));
+    await shot(tester, 'dialog_settings');
+  });
+
+  testWidgets('dropdown open', (tester) async {
+    await boot(tester, const Size(1440, 900));
+    app.setTab('chat');
+    await tester.pumpAndSettle();
+    final dd = find.byType(GlassDropdownButton<String>);
+    if (dd.evaluate().isNotEmpty) {
+      await tester.tap(dd.first);
+      await tester.pumpAndSettle();
+    }
+    await shot(tester, 'dropdown_open');
   });
 
   testWidgets('dark agents', (tester) async {

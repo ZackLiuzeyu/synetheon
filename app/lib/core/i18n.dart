@@ -238,6 +238,8 @@ class I18n {
     'The diff is too large to show in full.': '差异太大，未完整显示。',
     'About Synetheon': '关于 Synetheon（智谕）',
     'Synetheon': '智谕',
+    'Show plan usage in the top bar': '在顶栏显示套餐用量',
+    'One gauge per logged-in agent CLI; click it for the details.': '每个已登录的 CLI 一个圆环；点击查看详情。',
     'Different AIs as one team: they plan, divide the work, check each other and stop for your decisions.': '不同的 AI 同为一队：共谋其策，分任其事，互审其功，大事由你定夺。',
     'Or pick a session on the left.': '或在左侧选择一个会话。',
     'Based on multiagents by Arman Andreasyan (MIT), github.com/zetbrush/multiagents.':

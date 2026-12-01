@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/backend.dart';
 import 'core/controller.dart';
 import 'core/i18n.dart';
 import 'ui/shell.dart';
@@ -64,8 +65,9 @@ ThemeData appTheme(Brightness b) {
     hintColor: hint,
     scaffoldBackgroundColor: card,
     canvasColor: card,
-    fontFamily: 'PingFang SC',
-    fontFamilyFallback: const ['Heiti SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'],
+    // Serif throughout (宋体); code and the terminal keep their monospace
+    fontFamily: AppFonts.serif,
+    fontFamilyFallback: AppFonts.serifFallback,
     textTheme: base
         .copyWith(
           displaySmall: serif.copyWith(fontSize: 30),
@@ -75,7 +77,12 @@ ThemeData appTheme(Brightness b) {
         )
         .apply(bodyColor: text, displayColor: text),
     visualDensity: VisualDensity.compact,
-    splashFactory: InkSparkle.splashFactory,
+    // No Material ripple anywhere: hover and press are a gold wash (see AppButtons, Pressable)
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    hoverColor: gold.withValues(alpha: 0.08),
+    highlightColor: gold.withValues(alpha: 0.14),
+    focusColor: gold.withValues(alpha: 0.12),
     appBarTheme: AppBarTheme(backgroundColor: card, foregroundColor: text, elevation: 0, titleTextStyle: serif.copyWith(fontSize: 18)),
     iconTheme: IconThemeData(color: dark ? const Color(0xFFCFC6B4) : const Color(0xFF4A4F5C)),
     iconButtonTheme: IconButtonThemeData(
@@ -83,7 +90,7 @@ ThemeData appTheme(Brightness b) {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
         hoverColor: gold.withValues(alpha: 0.12),
         highlightColor: gold.withValues(alpha: 0.18),
-      ),
+      ).copyWith(splashFactory: NoSplash.splashFactory, mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click)),
     ),
     tabBarTheme: TabBarThemeData(
       labelColor: text,
@@ -139,9 +146,12 @@ ThemeData appTheme(Brightness b) {
     outlinedButtonTheme: OutlinedButtonThemeData(style: AppButtons.outlined(dark ? gold : seed)),
     textButtonTheme: TextButtonThemeData(style: AppButtons.text(dark ? gold : seed)),
     segmentedButtonTheme: SegmentedButtonThemeData(
+      // The chosen segment carries the house diamond, not a check mark
+      selectedIcon: Transform.rotate(angle: 0.7854, child: Container(width: 6, height: 6, color: gold)),
       style: SegmentedButton.styleFrom(
         selectedBackgroundColor: seed,
         selectedForegroundColor: dark ? AppColors.ink : AppColors.ivory,
+        overlayColor: gold.withValues(alpha: 0.10),
         foregroundColor: text,
         side: BorderSide(color: border, width: 1),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
@@ -241,7 +251,14 @@ class _MultiagentsAppState extends State<MultiagentsApp> {
         themeMode: app.themeMode,
         locale: Locale(I18n.lang),
         // The launch animation plays once over the first screen, then lifts
-        home: LaunchSplash(child: app.state == null ? ConnectScreen(app: app) : Shell(app: app)),
+        home: LaunchSplash(
+          // Leave the splash once connected, or when there is something to show the person
+          ready: app.state != null ||
+              app.connectFailed ||
+              app.backend.status == BackendStatus.failed ||
+              !(app.mode == ConnMode.local && app.backend.supported),
+          child: app.state == null ? ConnectScreen(app: app) : Shell(app: app),
+        ),
       ),
     );
   }

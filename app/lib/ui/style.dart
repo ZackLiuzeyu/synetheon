@@ -60,55 +60,73 @@ class AppRadius {
   static const double textButton = 6.0;
 }
 
-/// pncs_app's button look: brand-filled pills with white bold text, brand-outlined pills, brand text buttons.
+/// The house buttons: no Material ripple. Filled buttons brighten on hover and darken and sink a
+/// little on press; outlined and text buttons take a soft gold wash. Squared, letter-spaced.
 class AppButtons {
   AppButtons._();
 
   static const _labelBold = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.8);
   static const _padding = EdgeInsets.symmetric(horizontal: 22, vertical: 13);
-  static final _pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill));
+  static final _shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill));
+  static const _gold = AppColors.gold;
 
   static Color _on(Color seed) => seed.computeLuminance() > 0.4 ? AppColors.ink : AppColors.ivory;
 
-  static ButtonStyle filled(Color seed) => FilledButton.styleFrom(
-    backgroundColor: seed,
-    foregroundColor: _on(seed),
-    elevation: 0,
-    shadowColor: seed.withValues(alpha: 0.3),
-    shape: _pill,
-    padding: _padding,
-    textStyle: _labelBold,
+  static WidgetStateProperty<Color?> _fill(Color seed) => WidgetStateProperty.resolveWith((s) {
+    if (s.contains(WidgetState.disabled)) return seed.withValues(alpha: 0.35);
+    if (s.contains(WidgetState.pressed)) return Color.lerp(seed, Colors.black, 0.18);
+    if (s.contains(WidgetState.hovered)) return Color.lerp(seed, Colors.white, 0.10);
+    return seed;
+  });
+
+  static WidgetStateProperty<Color?> _wash(Color tint) => WidgetStateProperty.resolveWith((s) {
+    if (s.contains(WidgetState.pressed)) return tint.withValues(alpha: 0.18);
+    if (s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)) return tint.withValues(alpha: 0.09);
+    return Colors.transparent;
+  });
+
+  static ButtonStyle _base() => const ButtonStyle(
+    splashFactory: NoSplash.splashFactory,
+    animationDuration: Duration(milliseconds: 160),
+    enableFeedback: false,
+    mouseCursor: WidgetStatePropertyAll(SystemMouseCursors.click),
   );
 
-  static ButtonStyle elevated(Color seed) => ElevatedButton.styleFrom(
-    backgroundColor: seed,
-    foregroundColor: _on(seed),
-    elevation: 0,
-    shadowColor: seed.withValues(alpha: 0.3),
-    shape: _pill,
-    padding: _padding,
-    textStyle: _labelBold,
+  static ButtonStyle filled(Color seed) => _base().merge(
+    FilledButton.styleFrom(foregroundColor: _on(seed), elevation: 0, shape: _shape, padding: _padding, textStyle: _labelBold),
+  ).copyWith(
+    backgroundColor: _fill(seed),
+    overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.hovered) && !s.contains(WidgetState.pressed) ? 2 : 0),
+    shadowColor: WidgetStatePropertyAll(seed.withValues(alpha: 0.35)),
   );
 
-  static ButtonStyle outlined(Color seed) => OutlinedButton.styleFrom(
-    foregroundColor: seed,
-    shape: _pill,
-    side: BorderSide(color: seed.withValues(alpha: 0.7), width: 1),
-    padding: _padding,
-    textStyle: _labelBold,
+  static ButtonStyle elevated(Color seed) => filled(seed);
+
+  static ButtonStyle outlined(Color seed) => _base().merge(
+    OutlinedButton.styleFrom(foregroundColor: seed, shape: _shape, padding: _padding, textStyle: _labelBold),
+  ).copyWith(
+    overlayColor: _wash(_gold),
+    side: WidgetStateProperty.resolveWith(
+      (s) => BorderSide(color: s.contains(WidgetState.hovered) ? _gold : seed.withValues(alpha: 0.6), width: 1),
+    ),
   );
 
-  static ButtonStyle text(Color seed) => TextButton.styleFrom(
-    foregroundColor: seed,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.textButton)),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.6),
-  );
+  static ButtonStyle text(Color seed) => _base().merge(
+    TextButton.styleFrom(
+      foregroundColor: seed,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.textButton)),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.6),
+    ),
+  ).copyWith(overlayColor: _wash(_gold));
 
-  /// A red filled pill for destructive confirmations
+  /// Cinnabar for destructive confirmations
   static ButtonStyle filledDanger() => filled(AppColors.danger);
 
   /// An outlined pill in another colour (red "Discard", status colours); the border follows the colour
   static ButtonStyle? outlinedColored(Color? c) =>
-      c == null ? null : OutlinedButton.styleFrom(foregroundColor: c, side: BorderSide(color: c, width: 1.4));
+      c == null
+      ? null
+      : _base().merge(OutlinedButton.styleFrom(foregroundColor: c, side: BorderSide(color: c.withValues(alpha: 0.75), width: 1))).copyWith(overlayColor: _wash(c));
 }
