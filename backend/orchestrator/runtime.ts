@@ -45,7 +45,7 @@ import { providerLimitOf, limitResumeAt, resetFromWindows, planWarnings, type Pr
 import { getPlanUsage } from "./plan-usage.ts";
 import { DriverRegistry, nonOverlapping, releaseVerdict, watchdogInbox, limitVerdict, deadSlotVerdict, agentsStillWorkingVerdict, stuckToolVerdict, type UsageLimits } from "./supervision.ts";
 import { LiveTracker } from "./live.ts";
-import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool } from "./activity.ts";
+import { ActivityRecorder, awaitApproval, claudeActivity, codexActivity, geminiActivity, cliActivity, TextActivity, describeTool, isTeamTool, APPROVAL_REMIND_MS, APPROVAL_EXPIRE_MS } from "./activity.ts";
 
 const LOG_PREFIX = "orchestrator";
 const BROKER_URL = brokerUrl();
@@ -280,7 +280,17 @@ function superviseDriver(sessionId: string, slotId: number, state: DriverSlot, b
   const askInner = async (tool: string, title: string, input: unknown) => {
     recorder.push({ kind: "approval", title: `Waiting for approval · ${title}`, data: { tool, input } });
     await recorder.flush();
-    const outcome = await awaitApproval(brokerClient, { sessionId, slotId, tool, title, input }, stillWanted);
+    // Seen live: an approval nobody saw kept an agent's turn open for hours while teammates waited.
+    // Remind the person after a while; the approval is declined after an hour (awaitApproval).
+    const outcome = await awaitApproval(brokerClient, { sessionId, slotId, tool, title, input }, stillWanted, undefined, () => {
+      void (async () => {
+        const slot = await brokerClient.getSlot(slotId).catch(() => null);
+        const name = slot?.display_name ?? `Slot ${slotId}`;
+        const text = `${name} has been waiting ${Math.round(APPROVAL_REMIND_MS / 60_000)} min for your approval: ${title}. ` +
+          `Answer it in the Approvals panel; if nobody does within ${Math.round(APPROVAL_EXPIRE_MS / 60_000)} min it is declined and ${name} does it another way.`;
+        await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
+      })();
+    });
     recorder.push({
       kind: "approval",
       title: `${outcome.allowed ? (outcome.always ? "Always allowed" : "Approved") : outcome.note === "cancelled" ? "Cancelled" : "Denied"} · ${title}`,

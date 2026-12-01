@@ -403,15 +403,34 @@ export interface ApprovalOutcome {
  * request is cancelled (and denied) once `stillWanted` turns false — the agent
  * exited or the request was superseded.
  */
+/** Nobody answered an approval: remind the person after this long… (env MULTIAGENTS_APPROVAL_REMIND_MS) */
+export const APPROVAL_REMIND_MS = Number(process.env.MULTIAGENTS_APPROVAL_REMIND_MS) > 0 ? Number(process.env.MULTIAGENTS_APPROVAL_REMIND_MS) : 10 * 60_000;
+/** …and decline it after this long, so the agent finds another way instead of waiting for good (MULTIAGENTS_APPROVAL_EXPIRE_MS) */
+export const APPROVAL_EXPIRE_MS = Number(process.env.MULTIAGENTS_APPROVAL_EXPIRE_MS) > 0 ? Number(process.env.MULTIAGENTS_APPROVAL_EXPIRE_MS) : 60 * 60_000;
+export const APPROVAL_EXPIRED_NOTE = "Nobody answered this approval within the time allowed. Do it another way that needs no approval (inside the project), or ask the person in chat and wait for the answer there.";
+
 export async function awaitApproval(
   broker: BrokerClient,
   req: { sessionId: string; slotId: number; tool: string; title: string; input: unknown },
   stillWanted: () => boolean,
   pollMs = 600,
+  /** Called once when the approval has waited APPROVAL_REMIND_MS */
+  onLongWait?: () => void,
 ): Promise<ApprovalOutcome> {
   const created = await broker.createApproval({ session_id: req.sessionId, slot_id: req.slotId, tool: req.tool, title: req.title, input: req.input });
+  const started = Date.now();
+  let reminded = false;
   while (true) {
     await Bun.sleep(pollMs);
+    const waited = Date.now() - started;
+    if (!reminded && waited >= APPROVAL_REMIND_MS) {
+      reminded = true;
+      try { onLongWait?.(); } catch { /* best effort */ }
+    }
+    if (waited >= APPROVAL_EXPIRE_MS) {
+      await broker.decideApproval({ id: created.id, session_id: req.sessionId, decision: "deny", decided_by: "orchestrator", note: APPROVAL_EXPIRED_NOTE }).catch(() => {});
+      return { allowed: false, always: false, note: APPROVAL_EXPIRED_NOTE };
+    }
     if (!stillWanted()) {
       await broker.decideApproval({ id: created.id, session_id: req.sessionId, decision: "cancel", decided_by: "orchestrator", note: "The agent stopped" }).catch(() => {});
       return { allowed: false, always: false, note: "cancelled" };

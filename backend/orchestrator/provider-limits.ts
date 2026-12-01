@@ -117,7 +117,8 @@ export function planWarnings(
     if (!providersInTeam.has(u.provider)) continue;
     for (const w of u.windows) {
       if ((w.usedPercent ?? 0) < PLAN_WARN_PERCENT || (w.usedPercent ?? 0) >= 100) continue;   // 100 %: the limit handler takes over
-      const key = `${u.provider}:${w.id}:${w.resetsAt ?? ""}`;
+      // The reported reset drifts by seconds between reads (00:59 / 01:00): key on the hour
+      const key = `${u.provider}:${w.id}:${w.resetsAt === null ? "" : Math.round(w.resetsAt / 3_600_000)}`;
       if (alreadyWarned.has(key)) continue;
       out.push({ key, provider: u.provider, label: w.label, usedPercent: w.usedPercent!, resetsAt: w.resetsAt });
     }
