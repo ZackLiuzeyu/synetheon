@@ -38,6 +38,16 @@ rebuild every number and figure from raw downloads, not a sequence of interactiv
    reviewer assembles each figure with `templates/assemble_figure.R` once all its panels are
    final; it adds the aligned bold A, B, C… labels. Analysts do not assemble figures.
 
+8. **Answer the main question before writing.** No manuscript is drafted while the main result
+   is unexplained: a gap between internal CV and external validation, a cohort that disagrees
+   with another, or an effect that depends on normalisation is investigated first
+   (`references/pitfalls.md` — leave-one-cohort-out, transfer matrix, normalisation strategies
+   fixed in advance). When the main aim fails, stop and bring the person a re-scoped question
+   with a signal pilot (research-proposal rule 6) instead of writing up the failure.
+9. **Independent first, then cross-review.** Each agent writes its own audit or report from
+   the raw files before reading teammates' conclusions; agreement is not evidence. "Pre-specified"
+   or "locked" is claimed only when a commit or file timestamp from before the results proves it.
+
 ## Workflow
 
 1. **Plan**: write `analysis/PLAN.md` from the proposal (aims → analyses → figures and tables).

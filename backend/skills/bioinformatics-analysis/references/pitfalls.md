@@ -12,6 +12,30 @@ A supervisor's first question on seeing it is "is this overfitting?". Before rep
 4. **Trivial task.** Disease versus healthy tissue is often easy, and a clinically useful comparison is harder: disease versus mimics, active versus inactive, progressors versus non-progressors. Report the hard comparison.
 5. **Correct reporting.** Give the held-out or external AUC with its CI, the baseline model, and how many models were tried.
 
+## Internal CV high, external validation flat
+Nested CV inside the discovery cohorts (e.g. AUC 0.98) says little about another platform or
+centre. Before reporting, run leave-one-cohort-out and a cohort-to-cohort transfer matrix, and
+compare normalisations decided in advance (within-cohort z-score, parameters frozen from
+discovery or a reference group, within-sample rank scores). Choosing the normalisation by the
+external AUC turns validation into tuning. Compare against more than one published baseline.
+
+## "Not in the IFN gene set" is not "IFN-independent"
+Absence from Hallmark IFN-α/γ only means it was not listed. Check public IFN-α/β/γ stimulation
+data and ISG resources (Interferome, cell type, dose, time) and keep "no IFN response detected"
+apart from "shown independent of IFN".
+
+## Within- vs between-patient effects
+With repeated visits, split the score into the patient mean and the deviation from it
+(SLEDAI_it = β0 + βB·mean_i + βW·(score_it − mean_i) + covariates + (1|patient)). βB is a
+between-patient association, βW a within-patient one; only βW speaks to tracking activity.
+Concurrent association is not prediction. Separate confounders (drugs, cell counts) from
+mediators and from components of the activity score before adjusting.
+
+## Single-cell support
+PBMC data lack neutrophils and do not stand for whole blood. Test per patient (pseudobulk or a
+hierarchical model); thousands of cells from one person are one replicate. Separate a change in
+cell proportion from a change in expression within a cell type.
+
 ## Double dipping
 - Genes chosen because they differ between groups are then shown to differ between the same groups. This is circular, so do not report it as a finding.
 - A score built from cohort A is "validated" in cohort A re-profiled on another platform. Those are the same patients, so it is not independent validation; call it cross-platform consistency.

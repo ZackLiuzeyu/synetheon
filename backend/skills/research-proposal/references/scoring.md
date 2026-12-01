@@ -44,6 +44,7 @@ Evidence: a data table (accession, platform, tissue, n cases/controls, clinical 
 
 ## Kill criteria — drop the candidate if any apply
 
+- The signal pilot (SKILL.md rule 6) shows no effect that transfers across discovery cohorts, or the main aim is a re-evaluation whose expected answer is "no added value".
 - A published paper already answers the main question (innovation 1).
 - Fewer than about 10 samples per group for the main comparison, and no independent cohort.
 - The main claim needs causal language that the design cannot support, and there is no perturbation, MR or experimental arm.

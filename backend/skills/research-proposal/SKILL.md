@@ -27,6 +27,18 @@ the three is not proposed, however interesting.
    go through `request_review` (an agent of another vendor re-runs a sample of searches and
    checks the novelty claims).
 
+6. **The main aim must be able to give a positive, clinically useful answer — shown, not hoped.**
+   The person needs a finding (新 + 有临床意义 + 数据可行), not a confirmation that a known
+   signal explains everything. Before the shortlist, each candidate gets a *signal pilot* on
+   discovery data only (never on a cohort meant for validation): the expected effect and its
+   CI, a leave-one-cohort-out or cross-platform check that it transfers, and a power estimate
+   for the validation cohort. A candidate whose pilot shows no transferable signal, or whose
+   honest expected answer is "no added value", is not proposed as the main aim. Re-evaluation
+   or replication designs are proposed only when the person asks for one.
+7. **Name the closest multi-cohort studies and draw the boundary** (e.g. for SLE blood
+   transcriptomics: Haynes 2020, Guthridge 2020, Banchereau 2016). Say what this study can
+   find that they could not, and why the data here can show it.
+
 ## Workflow
 
 1. **Frame** → `references/literature-search.md` §1. Turn the direction into PICO/PECO and
