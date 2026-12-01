@@ -86,13 +86,19 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: Builder(builder: (ctx) => TextButton(onPressed: () => appSettingsDialog(ctx, app), child: const Text('open'))),
+        home: Builder(builder: (ctx) => TextButton(onPressed: () => appSettingsDialog(ctx, app, section: 'connection'), child: const Text('open'))),
       ),
     );
     await tester.runAsync(() async {
       await tester.tap(find.text('open'));
       await Future<void>.delayed(const Duration(milliseconds: 500)); // the dialog loads the setting first
     });
+    await tester.pumpAndSettle();
+    // The Connection page loads the setting once it is shown
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect(find.text('网络代理'), findsOneWidget);
     final sw = find.widgetWithText(SwitchListTile, '让 agent 通过本机代理联网');
@@ -103,5 +109,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('proxy-port')), findsNothing);
     expect(tester.takeException(), isNull);
+    // The HTTP client's idle-connection timer (15 s) was started under the fake clock
+    await tester.pump(const Duration(seconds: 16));
   });
 }

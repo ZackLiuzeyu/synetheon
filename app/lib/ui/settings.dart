@@ -557,7 +557,7 @@ class _ConnectionState extends State<_Connection> {
                   subtitle: Text(tr('Claude, Codex and Gemini (and the quota checks) go through 127.0.0.1:<port>. Applies to agents started from now on.')),
                 ),
                 if (proxyOn)
-                  FieldRow('Proxy port', TextField(controller: proxyPort, keyboardType: TextInputType.number, decoration: dec('7890')), hint: tr('The HTTP / mixed port of your proxy app (Clash, V2Ray…)')),
+                  FieldRow('Proxy port', TextField(key: const ValueKey('proxy-port'), controller: proxyPort, keyboardType: TextInputType.number, decoration: dec('7890')), hint: tr('The HTTP / mixed port of your proxy app (Clash, V2Ray…)')),
               ],
             ),
           ),
