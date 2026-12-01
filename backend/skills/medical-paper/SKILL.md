@@ -19,6 +19,12 @@ exists to prevent those three.
    Fix every MISMATCH (wrong author, year, journal, title), remove every NOT FOUND, and never
    cite a RETRACTED work as evidence (cite it only when discussing the retraction itself).
    UNCONFIRMED means "find the DOI/PMID first".
+2b. **Cite as fully as the journal expects.** An original article usually has 30–50
+   references (check the target journal's guide; a short report fewer). Beyond the background,
+   cite at first use every dataset (each GEO/SRA accession's original paper), every method and
+   software package (limma, pROC/DeLong, glmnet, R itself…), the reporting guideline, and every
+   clinical score or signature used. Before calling a draft done, count the references; a
+   reviewer who finds fewer than the journal expects sends it back.
 3. **A citation must support the exact sentence it is attached to.** If you only know the
    title, you do not know what the paper found. Read the abstract (PubMed) before citing it
    for a specific result; never attribute a number, effect size or conclusion you have not seen.

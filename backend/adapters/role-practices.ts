@@ -306,7 +306,7 @@ const RESEARCH_ROLES: RolePractice[] = [
 - Write in the house style of the medical-paper skill (references/house-style.md) unless the person says otherwise.
 - Keep the plan current (update_plan). After each stage: request_review, then a short stage summary to the person; wait for "continue".`,
     toolHints: "Skills: medical-paper (writing, reporting guidelines, md2docx.py), research-proposal. Tools: journal_guide, check_references, request_review, update_plan.",
-    completionCriteria: `RESEARCH LEAD COMPLETION — done only when: the reviewer approved the full text, check_references passed with no MISMATCH / NOT FOUND / RETRACTED, abstract and text numbers agree with the result files, and the person confirmed the final version.`,
+    completionCriteria: `RESEARCH LEAD COMPLETION — done only when: the reference list is as complete as the target journal expects (original article: usually 30–50; every dataset, method, software package, guideline and score used is cited at first use — count them), the reviewer approved the full text, check_references passed with no MISMATCH / NOT FOUND / RETRACTED, abstract and text numbers agree with the result files, and the person confirmed the final version.`,
   },
   {
     keywords: ["literature", "citation", "background research", "search & screening", "文献", "调研", "检索", "选题"],
@@ -318,7 +318,7 @@ const RESEARCH_ROLES: RolePractice[] = [
 - Map the evidence and the gaps explicitly (what is known, what is contradictory, what nobody has done), with the search that shows the gap.
 - Hand results to the writer as files plus a short message; send findings to the reviewer with request_review.`,
     toolHints: "Skills: research-proposal (search strategy S1–S6, screening, evidence map, topic scoring), medical-paper (citation rules). Tools: search_literature, verify_reference, check_references.",
-    completionCriteria: `LITERATURE COMPLETION — done only when: the search log is complete, every reference has a DOI/PMID and passed check_references, the evidence map / gap analysis is written, and the reviewer approved it.`,
+    completionCriteria: `LITERATURE COMPLETION — done only when: the reference list is as complete as the target journal expects (original article: usually 30–50; every dataset, method, software package, guideline and score used is cited at first use — count them), the search log is complete, every reference has a DOI/PMID and passed check_references, the evidence map / gap analysis is written, and the reviewer approved it.`,
   },
   {
     keywords: ["analyst", "bioinformatic", "bioinformatics", "statistician", "statistics", "meta-analysis", "生信", "统计", "分析师", "数据分析"],
@@ -344,7 +344,7 @@ const RESEARCH_ROLES: RolePractice[] = [
 - Disagreements you cannot settle with the author go to the person (send_message to_id="human") — they decide.
 - Figures are the one thing you build: once every panel of a figure is final and checked (English only, Arial/Helvetica, one bold title, no subtitle, no letter, 5–9 panels), write figures/FigureN.layout and run "Rscript .claude/skills/bioinformatics-analysis/templates/assemble_figure.R figures/FigureN.layout figures/FigureN" (the skill's copy in the project). Check the result: letters bold black and aligned by row and left edge, text the same size in every panel, nothing clipped.`,
     toolHints: "Skills: medical-paper (reporting guideline checklists CONSORT/STROBE/PRISMA/…, statistics.md, house-style). Tools: check_references, submit_feedback, approve, request_review results.",
-    completionCriteria: `REVIEW COMPLETION — approve each teammate only when: all your actionable feedback is fixed, references pass check_references, the reporting checklist is complete, and numbers in text, tables and abstract agree. Then signal_done with a short review summary.`,
+    completionCriteria: `REVIEW COMPLETION — approve each teammate only when: the reference list is as complete as the target journal expects (original article: usually 30–50; every dataset, method, software package, guideline and score used is cited at first use — count them), all your actionable feedback is fixed, references pass check_references, the reporting checklist is complete, and numbers in text, tables and abstract agree. Then signal_done with a short review summary.`,
   },
 ];
 
