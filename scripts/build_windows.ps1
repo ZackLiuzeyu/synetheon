@@ -89,7 +89,8 @@ if ($Kits) {
     $Cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($Pfx, $Password)
     $Publisher = $Cert.Subject
   } else {
-    $Publisher = "CN=Shanghai Punovia Technology Co., Ltd., O=Shanghai Punovia Technology Co., Ltd., C=CN"
+    # A value with a comma ("Co., Ltd.") must be quoted in a distinguished name
+    $Publisher = 'CN="Shanghai Punovia Technology Co., Ltd.", O="Shanghai Punovia Technology Co., Ltd.", C=CN'
     $Password = "synetheon-test"
     $Cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -FriendlyName "Synetheon test signing" `
       -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
