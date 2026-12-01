@@ -238,6 +238,7 @@ class I18n {
     'The diff is too large to show in full.': '差异太大，未完整显示。',
     'About Synetheon': '关于 Synetheon（智谕）',
     'Synetheon': '智谕',
+    'Add Agent': '添加 Agent',
     "Tutorial": "新手教程",
     "Replay the tutorial": "重新播放新手教程",
     "Skip the tour": "跳过教程",

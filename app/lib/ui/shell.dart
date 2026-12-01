@@ -978,7 +978,7 @@ class _SessionBar extends StatelessWidget {
             () => toggleQa(context, app),
             primary: s.qaMode,
           ),
-          btn('+ Add Agent', Icons.person_add_outlined, archived ? null : () => addAgentDialog(context, app, sid)),
+          btn('Add Agent', Icons.person_add_outlined, archived ? null : () => addAgentDialog(context, app, sid)),
           GlassDropdownButton<VoidCallback>(
             tooltip: tr('Release'),
             onSelected: (f) => f(),
