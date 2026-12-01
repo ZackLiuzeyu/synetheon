@@ -235,3 +235,5 @@ class LocalBackendImpl implements LocalBackend {
     }
   }
 }
+
+String? launchEnv(String name) => Platform.environment[name];

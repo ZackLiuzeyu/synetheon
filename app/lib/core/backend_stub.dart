@@ -18,3 +18,5 @@ class LocalBackendImpl implements LocalBackend {
   @override
   Future<void> stop() async {}
 }
+
+String? launchEnv(String name) => null;

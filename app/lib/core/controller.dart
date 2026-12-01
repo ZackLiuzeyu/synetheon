@@ -244,6 +244,7 @@ class AppController extends ChangeNotifier {
         final prev = state?.sessionId;
         state = DashboardState((msg['data'] as Map).cast());
         if (prev != state!.sessionId) _onSessionChanged();
+        _applyLaunchView();
         notifier.observe(state!, enabled: notificationsOn);
         notifyListeners();
       }
@@ -274,6 +275,25 @@ class AppController extends ChangeNotifier {
     final s = sid;
     if (s == null) toast(tr('No session selected — pick one on the left or start a New Team'), ToastKind.warn);
     return s;
+  }
+
+  bool _launchViewApplied = false;
+
+  /// For product screenshots and demos: SYNETHEON_TAB opens a tab and SYNETHEON_PREVIEW a file
+  /// in the preview, once the first session is shown. Unset in normal use.
+  void _applyLaunchView() {
+    if (_launchViewApplied || state?.session == null) return;
+    _launchViewApplied = true;
+    final tab = launchEnv('SYNETHEON_TAB');
+    if (tab != null && kTabs.contains(tab)) activeTab = tab;
+    final preview = launchEnv('SYNETHEON_PREVIEW');
+    // After the session switch has settled (switching clears the preview)
+    if (preview != null && preview.isNotEmpty) {
+      Future.delayed(const Duration(seconds: 3), () {
+        previewPath = preview;
+        notifyListeners();
+      });
+    }
   }
 
   Future<void> selectSession(String id) async {

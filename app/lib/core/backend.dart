@@ -15,6 +15,9 @@ class BackendOptions {
   final String backendDir;
 }
 
+/// A launch setting from the environment (desktop only; null elsewhere).
+String? launchEnv(String name) => impl.launchEnv(name);
+
 abstract class LocalBackend {
   factory LocalBackend() = impl.LocalBackendImpl;
 
