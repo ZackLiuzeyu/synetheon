@@ -103,7 +103,9 @@ jobs:
           choco install innosetup -y --no-progress
           $lang = "${env:ProgramFiles(x86)}\Inno Setup 6\Languages\ChineseSimplified.isl"
           if (-not (Test-Path $lang)) {
-            Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl" -OutFile $lang
+            # Official since Inno Setup 6.4; older installs lack it. Without it the installer is English only.
+            try { Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl" -OutFile $lang }
+            catch { Write-Host "Simplified Chinese messages unavailable: $_" }
           }
       - name: Package (zip, installer, msix)
         shell: pwsh
