@@ -16,31 +16,32 @@ export 'style.dart';
 
 /// Status colors shared by badges and dots (GitHub-like, readable in both themes).
 class Palette {
-  static const green = Color(0xFF1A7F37);
-  static const yellow = Color(0xFF9A6700);
-  static const red = Color(0xFFCF222E);
-  static const blue = Color(0xFF2F6FDE);
-  static const purple = Color(0xFF8250DF);
-  static const cyan = Color(0xFF0E7F86);
-  static const grey = Color(0xFF6E7781);
+  /// Classical mineral tones (松绿 琥珀 朱砂 靛青 紫檀 青瓷), readable on paper and on ink.
+  static const green = Color(0xFF3E7B5C);
+  static const yellow = Color(0xFFA9782B);
+  static const red = Color(0xFFB23A2E);
+  static const blue = Color(0xFF2E5A87);
+  static const purple = Color(0xFF7A4E7E);
+  static const cyan = Color(0xFF3A7F7A);
+  static const grey = Color(0xFF857D6E);
   static const slots = [
-    Color(0xFF2F6FDE),
-    Color(0xFF8250DF),
-    Color(0xFF1A7F37),
-    Color(0xFFC2410C),
-    Color(0xFF0E7F86),
-    Color(0xFFBF3989),
-    Color(0xFF9A6700),
-    Color(0xFF6639BA),
-    Color(0xFF0969DA),
-    Color(0xFFCF222E),
+    Color(0xFF2E5A87),
+    Color(0xFF7A4E7E),
+    Color(0xFF3E7B5C),
+    Color(0xFFB0602F),
+    Color(0xFF3A7F7A),
+    Color(0xFF9C4A5B),
+    Color(0xFFA9782B),
+    Color(0xFF5B4E8C),
+    Color(0xFF4A6E8F),
+    Color(0xFFB23A2E),
   ];
   static Color slot(int id) => slots[id.abs() % slots.length];
 
   static Color task(String s) => switch (s) {
     'working' => blue,
     'done_pending_review' => purple,
-    'addressing_feedback' => const Color(0xFFBC4C00),
+    'addressing_feedback' => const Color(0xFFB0602F),
     'approved' => green,
     'released' => grey,
     _ => grey,

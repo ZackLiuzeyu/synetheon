@@ -140,7 +140,7 @@ class _TreeRow extends StatelessWidget {
               width: 14,
               child: entry.isDir ? Icon(open ? Icons.expand_more : Icons.chevron_right, size: 14, color: theme.hintColor) : null,
             ),
-            Icon(fileIcon(entry.name, entry.isDir, open), size: 16, color: entry.isDir ? const Color(0xFFD4A72C) : theme.hintColor),
+            Icon(fileIcon(entry.name, entry.isDir, open), size: 16, color: entry.isDir ? AppColors.accent(context) : theme.hintColor),
             const SizedBox(width: 6),
             Expanded(
               child: Text(entry.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),

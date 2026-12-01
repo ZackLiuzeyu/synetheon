@@ -308,7 +308,7 @@ class _DaySep extends StatelessWidget {
 const _kindColors = {
   'task_complete': Palette.purple,
   'review_request': Palette.purple,
-  'feedback': Color(0xFFBC4C00),
+  'feedback': Color(0xFFB0602F),
   'approval': Palette.green,
   'broadcast': Palette.cyan,
 };

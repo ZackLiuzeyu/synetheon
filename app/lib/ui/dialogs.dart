@@ -70,7 +70,7 @@ Future<bool> formDialog(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr(title), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                      Text(tr(title), style: AppFonts.title.copyWith(fontSize: 19, color: Theme.of(context).colorScheme.onSurface)),
                       if (sub != null)
                         Text(
                           sub,

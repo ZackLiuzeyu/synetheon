@@ -167,17 +167,18 @@ class _TopBar extends StatelessWidget {
     };
     final online = s?.slots.where((x) => x.online).length ?? 0;
     return Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      height: 50,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+        color: theme.colorScheme.surfaceContainerLowest,
+        border: Border(bottom: BorderSide(color: AppColors.accent(context).withValues(alpha: 0.45), width: 0.8)),
       ),
       child: Row(
         children: [
           IconButton(tooltip: tr('Sessions and files'), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onLeft),
           Image.asset('assets/logo.png', width: 24, height: 24, filterQuality: FilterQuality.medium),
           const SizedBox(width: 8),
-          if (!narrow) Text(tr('Synetheon'), style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.2)),
+          if (!narrow) Text(tr('Synetheon'), style: AppFonts.title.copyWith(fontSize: 17, letterSpacing: 2, color: theme.colorScheme.onSurface)),
           const SizedBox(width: 12),
           Expanded(
             child: Align(
@@ -587,7 +588,7 @@ class _RightPane extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: tab == id ? theme.colorScheme.primary : Colors.transparent, width: 2)),
+          border: Border(bottom: BorderSide(color: tab == id ? AppColors.accent(context) : Colors.transparent, width: 2)),
         ),
         child: Text(label, style: TextStyle(fontSize: 13, fontWeight: tab == id ? FontWeight.w600 : null)),
       ),
@@ -613,6 +614,61 @@ class _RightPane extends StatelessWidget {
 
 // --- Center: session bar, banners, tabs ---
 
+/// No session selected: the name, a line on what the app is for, and the way in.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.app});
+  final AppController app;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = AppColors.accent(context);
+    final ink = theme.colorScheme.onSurface;
+    Widget rule() => Container(width: 44, height: 0.8, color: gold);
+    return Container(
+      color: theme.colorScheme.surface,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(32),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: gold.withValues(alpha: 0.6), width: 0.8),
+              ),
+              child: Image.asset('assets/logo.png', width: 52, height: 52, filterQuality: FilterQuality.medium),
+            ),
+            const SizedBox(height: 22),
+            Text(tr('Synetheon'), style: AppFonts.title.copyWith(fontSize: 30, letterSpacing: 6, color: ink)),
+            const SizedBox(height: 4),
+            Text('SYNETHEON', style: TextStyle(fontSize: 11, letterSpacing: 5, color: gold, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 18),
+            Row(mainAxisSize: MainAxisSize.min, children: [rule(), const SizedBox(width: 10), Icon(Icons.diamond_outlined, size: 10, color: gold), const SizedBox(width: 10), rule()]),
+            const SizedBox(height: 18),
+            Text(
+              tr('Claude, Codex and Gemini as one team: they plan, divide the work, check each other and stop for your decisions.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.hintColor, height: 1.7, letterSpacing: 0.4),
+            ),
+            const SizedBox(height: 28),
+            FilledButton.icon(
+              onPressed: () => newTeamDialog(context, app),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('New Team')),
+            ),
+            const SizedBox(height: 12),
+            Text(tr('Or pick a session on the left.'), style: TextStyle(fontSize: 12.5, color: theme.hintColor, letterSpacing: 0.3)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Center extends StatelessWidget {
   const _Center({required this.app});
   final AppController app;
@@ -621,10 +677,8 @@ class _Center extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = app.state!;
     if (s.session == null) {
-      return EmptyNote(
-        s.brokerAlive ? tr('No session selected.') : tr('Broker is not running.'),
-        action: s.brokerAlive ? FilledButton(onPressed: () => newTeamDialog(context, app), child: Text(tr('+ New Team'))) : null,
-      );
+      if (!s.brokerAlive) return EmptyNote(tr('Broker is not running.'));
+      return _Welcome(app: app);
     }
     final warnings = s.guardrails.where((g) => g.usageStatus == 'warning' || g.usageStatus == 'triggered').length;
     final badges = {
@@ -688,7 +742,7 @@ class _Center extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         border: Border(
-                          bottom: BorderSide(color: app.activeTab == t ? theme.colorScheme.primary : Colors.transparent, width: 2),
+                          bottom: BorderSide(color: app.activeTab == t ? AppColors.accent(context) : Colors.transparent, width: 2),
                         ),
                       ),
                       child: Row(
@@ -794,7 +848,7 @@ class _SessionBar extends StatelessWidget {
                       x.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      style: AppFonts.title.copyWith(fontSize: 18, color: Theme.of(context).colorScheme.onSurface),
                     ),
                     Badge2(tr(badge), color: badgeColor),
                     Badge2(
@@ -1058,7 +1112,9 @@ class ConnectScreen extends StatelessWidget {
               children: [
                 Image.asset('assets/logo.png', width: 72, height: 72, filterQuality: FilterQuality.medium),
                 const SizedBox(height: 16),
-                const Text('Synetheon · 智谕', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                Text('Synetheon · 智谕', style: AppFonts.title.copyWith(fontSize: 26, letterSpacing: 3, color: theme.colorScheme.onSurface)),
+                const SizedBox(height: 10),
+                Container(width: 56, height: 1, color: AppColors.accent(context)),
                 const SizedBox(height: 6),
                 Text(
                   app.serverUrl,

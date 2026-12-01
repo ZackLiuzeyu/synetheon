@@ -29,73 +29,172 @@ Future<void> main() async {
 
 ThemeData appTheme(Brightness b) {
   final dark = b == Brightness.dark;
-  // pncs_app's brand colours and button styles (see ui/style.dart)
+  // Synetheon · 智谕: ink-blue on rice paper with antique-gold accents; gold and ivory on ink at night
   final seed = AppColors.primaryByDark(dark);
+  final gold = dark ? AppColors.goldLight : AppColors.gold;
+  final text = dark ? const Color(0xFFECE5D6) : AppColors.ink;
+  final card = AppColors.cardBackgroundByColor(seed, dark);
+  final page = dark ? const Color(0xFF111319) : AppColors.paper;
   final scheme =
-      ColorScheme.fromSeed(
-        seedColor: seed,
-        primary: seed,
-        brightness: b,
-        surface: AppColors.cardBackgroundByColor(seed, dark),
-      ).copyWith(
-        surfaceContainerLowest: dark ? const Color(0xFF0E1016) : const Color(0xFFF6F8FA),
-        surfaceContainerLow: AppColors.cardBackgroundByColor(seed, dark),
+      ColorScheme.fromSeed(seedColor: seed, primary: seed, brightness: b, surface: card).copyWith(
+        onPrimary: dark ? AppColors.ink : AppColors.ivory,
+        secondary: gold,
+        onSecondary: AppColors.ink,
+        tertiary: gold,
+        onSurface: text,
+        surfaceContainerLowest: page,
+        surfaceContainerLow: card,
+        surfaceContainer: AppColors.subtleBackgroundByColor(seed, dark),
         surfaceContainerHigh: AppColors.subtleBackgroundByColor(seed, dark),
         surfaceContainerHighest: AppColors.subtleBackgroundByColor(seed, dark),
+        outline: AppColors.borderColorByColor(seed, dark),
+        outlineVariant: AppColors.borderColorByColor(seed, dark),
         error: AppColors.danger,
       );
   final border = AppColors.borderColorByColor(seed, dark);
+  final hint = dark ? const Color(0xFF9C9383) : const Color(0xFF7A715F);
+  final serif = AppFonts.title.copyWith(color: text);
+  final base = ThemeData(brightness: b, useMaterial3: true).textTheme;
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
     dividerColor: border,
-    hintColor: dark ? const Color(0xFF8B949E) : const Color(0xFF656D76),
-    scaffoldBackgroundColor: scheme.surface,
+    dividerTheme: DividerThemeData(color: border, thickness: 0.8, space: 1),
+    hintColor: hint,
+    scaffoldBackgroundColor: card,
+    canvasColor: card,
     fontFamily: 'PingFang SC',
     fontFamilyFallback: const ['Heiti SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'],
+    textTheme: base
+        .copyWith(
+          displaySmall: serif.copyWith(fontSize: 30),
+          headlineMedium: serif.copyWith(fontSize: 26),
+          headlineSmall: serif.copyWith(fontSize: 22),
+          titleLarge: serif.copyWith(fontSize: 19),
+        )
+        .apply(bodyColor: text, displayColor: text),
     visualDensity: VisualDensity.compact,
+    splashFactory: InkSparkle.splashFactory,
+    appBarTheme: AppBarTheme(backgroundColor: card, foregroundColor: text, elevation: 0, titleTextStyle: serif.copyWith(fontSize: 18)),
+    iconTheme: IconThemeData(color: dark ? const Color(0xFFCFC6B4) : const Color(0xFF4A4F5C)),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+        hoverColor: gold.withValues(alpha: 0.12),
+        highlightColor: gold.withValues(alpha: 0.18),
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: text,
+      unselectedLabelColor: hint,
+      labelStyle: const TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.6),
+      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w400, letterSpacing: 0.6),
+      indicator: UnderlineTabIndicator(borderSide: BorderSide(color: gold, width: 2)),
+      indicatorSize: TabBarIndicatorSize.label,
+      dividerColor: border,
+      overlayColor: WidgetStatePropertyAll(gold.withValues(alpha: 0.08)),
+    ),
+    listTileTheme: ListTileThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+      selectedColor: text,
+      selectedTileColor: gold.withValues(alpha: dark ? 0.16 : 0.12),
+      iconColor: hint,
+    ),
+    cardTheme: CardThemeData(
+      color: card,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card), side: BorderSide(color: border, width: 0.8)),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: AppColors.subtleBackgroundByColor(seed, dark),
+      selectedColor: gold.withValues(alpha: 0.22),
+      side: BorderSide(color: border, width: 0.8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.chip)),
+      labelStyle: TextStyle(color: text, fontSize: 12.5, letterSpacing: 0.3),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
       filled: true,
-      fillColor: AppColors.cardBackgroundByColor(seed, dark),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.input),
-        borderSide: BorderSide(color: border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.input),
-        borderSide: BorderSide(color: border),
-      ),
-      hintStyle: TextStyle(fontSize: 13, color: dark ? const Color(0xFF6E7681) : const Color(0xFF8C959F)),
+      fillColor: dark ? const Color(0xFF14171E) : const Color(0xFFFFFEFB),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.input), borderSide: BorderSide(color: border)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.input), borderSide: BorderSide(color: border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.input), borderSide: BorderSide(color: gold, width: 1.2)),
+      labelStyle: TextStyle(color: hint, letterSpacing: 0.4),
+      floatingLabelStyle: TextStyle(color: gold, letterSpacing: 0.4),
+      hintStyle: TextStyle(fontSize: 13, color: hint.withValues(alpha: 0.8)),
     ),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: gold, selectionColor: gold.withValues(alpha: 0.28), selectionHandleColor: gold),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: gold, linearTrackColor: border, circularTrackColor: Colors.transparent),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? AppColors.ivory : hint),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? seed : border),
+      trackOutlineColor: WidgetStatePropertyAll(border),
+    ),
+    radioTheme: RadioThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? gold : hint)),
     filledButtonTheme: FilledButtonThemeData(style: AppButtons.filled(seed)),
     elevatedButtonTheme: ElevatedButtonThemeData(style: AppButtons.elevated(seed)),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: AppButtons.outlined(seed)),
-    textButtonTheme: TextButtonThemeData(style: AppButtons.text(seed)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: AppButtons.outlined(dark ? gold : seed)),
+    textButtonTheme: TextButtonThemeData(style: AppButtons.text(dark ? gold : seed)),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
         selectedBackgroundColor: seed,
-        selectedForegroundColor: Colors.white,
-        foregroundColor: seed,
-        side: BorderSide(color: seed, width: 1.4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        selectedForegroundColor: dark ? AppColors.ink : AppColors.ivory,
+        foregroundColor: text,
+        side: BorderSide(color: border, width: 1),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.5),
       ),
     ),
-    checkboxTheme: CheckboxThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? seed : Colors.transparent),
+      checkColor: WidgetStatePropertyAll(dark ? AppColors.ink : AppColors.ivory),
+      side: BorderSide(color: hint, width: 1.2),
+    ),
     dialogTheme: DialogThemeData(
-      backgroundColor: AppColors.cardBackgroundByColor(seed, dark),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      backgroundColor: card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.35),
+      titleTextStyle: serif.copyWith(fontSize: 20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.dialog),
+        side: BorderSide(color: gold.withValues(alpha: 0.55), width: 0.8),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.dropdown), side: BorderSide(color: border, width: 0.8)),
+      textStyle: TextStyle(color: text, fontSize: 13.5),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(card),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.dropdown), side: BorderSide(color: border, width: 0.8))),
+      ),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(gold.withValues(alpha: 0.35)),
+      radius: const Radius.circular(4),
+      thickness: const WidgetStatePropertyAll(6),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
-      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: dark ? const Color(0xFF242018) : AppColors.ink,
+      contentTextStyle: const TextStyle(color: Color(0xFFF3ECDD), fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0.3),
+      actionTextColor: AppColors.goldLight,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: AppColors.gold.withValues(alpha: 0.5), width: 0.8)),
       elevation: 6,
     ),
-    tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 400)),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 400),
+      decoration: BoxDecoration(color: dark ? const Color(0xFF2A261D) : AppColors.ink, borderRadius: BorderRadius.circular(4)),
+      textStyle: const TextStyle(color: Color(0xFFF3ECDD), fontSize: 12, letterSpacing: 0.3),
+    ),
   );
 }
 

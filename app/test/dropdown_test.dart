@@ -224,27 +224,24 @@ void main() {
   });
 
   group('pncs_app look', () {
-    testWidgets('buttons are brand-coloured pills like pncs_app', (tester) async {
+    testWidgets('classical look: ink-blue squared buttons with ivory text, gold-edged dialogs', (tester) async {
       await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.light), home: const Placeholder()));
-      final ctx = tester.element(find.byType(Placeholder));
-      final theme = Theme.of(ctx);
+      final theme = Theme.of(tester.element(find.byType(Placeholder)));
       expect(theme.colorScheme.primary, AppColors.primaryLight);
       final filled = theme.filledButtonTheme.style!;
       expect(filled.backgroundColor!.resolve({}), AppColors.primaryLight);
-      expect(filled.foregroundColor!.resolve({}), Colors.white);
-      expect((filled.shape!.resolve({}) as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
-      final outlined = theme.outlinedButtonTheme.style!;
-      expect(outlined.side!.resolve({})!.color, AppColors.primaryLight);
-      expect(outlined.side!.resolve({})!.width, 1.4);
-      expect((outlined.shape!.resolve({}) as RoundedRectangleBorder).borderRadius, BorderRadius.circular(24));
-      expect((theme.textButtonTheme.style!.shape!.resolve({}) as RoundedRectangleBorder).borderRadius, BorderRadius.circular(20));
+      expect(filled.foregroundColor!.resolve({}), AppColors.ivory);
+      expect((filled.shape!.resolve({}) as RoundedRectangleBorder).borderRadius, BorderRadius.circular(AppRadius.button));
+      expect(theme.colorScheme.secondary, AppColors.gold);
+      expect((theme.dialogTheme.shape as RoundedRectangleBorder).side.color.withValues(alpha: 1), AppColors.gold);
     });
 
-    testWidgets('dark theme uses the glacier blue', (tester) async {
+    testWidgets('dark theme: gold buttons with ink text', (tester) async {
       await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: const Placeholder()));
       final theme = Theme.of(tester.element(find.byType(Placeholder)));
       expect(theme.colorScheme.primary, AppColors.primaryDark);
       expect(theme.filledButtonTheme.style!.backgroundColor!.resolve({}), AppColors.primaryDark);
+      expect(theme.filledButtonTheme.style!.foregroundColor!.resolve({}), AppColors.ink);
     });
 
     test('lib uses no Flutter popup menus or dropdowns (pncs_app rule: GlassDropdownButton only)', () {

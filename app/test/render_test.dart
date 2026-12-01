@@ -271,6 +271,12 @@ void main() {
     });
   }
 
+  testWidgets('desktop welcome', (tester) async {
+    app.state = DashboardState({..._sample, 'sessionId': null, 'session': null});
+    await boot(tester, const Size(1440, 900));
+    await shot(tester, 'desktop_welcome');
+  });
+
   testWidgets('dark agents', (tester) async {
     app.setTheme(ThemeMode.dark);
     await boot(tester, const Size(1440, 900));
