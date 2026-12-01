@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/controller.dart';
 import 'core/i18n.dart';
 import 'ui/shell.dart';
+import 'ui/splash.dart';
 import 'ui/style.dart';
 
 Future<void> main() async {
@@ -239,7 +240,8 @@ class _MultiagentsAppState extends State<MultiagentsApp> {
         darkTheme: appTheme(Brightness.dark),
         themeMode: app.themeMode,
         locale: Locale(I18n.lang),
-        home: app.state == null ? ConnectScreen(app: app) : Shell(app: app),
+        // The launch animation plays once over the first screen, then lifts
+        home: LaunchSplash(child: app.state == null ? ConnectScreen(app: app) : Shell(app: app)),
       ),
     );
   }

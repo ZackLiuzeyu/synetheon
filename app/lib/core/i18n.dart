@@ -238,7 +238,7 @@ class I18n {
     'The diff is too large to show in full.': '差异太大，未完整显示。',
     'About Synetheon': '关于 Synetheon（智谕）',
     'Synetheon': '智谕',
-    'Claude, Codex and Gemini as one team: they plan, divide the work, check each other and stop for your decisions.': 'Claude、Codex 与 Gemini 同为一队：共谋其策，分任其事，互审其功，大事由你定夺。',
+    'Different AIs as one team: they plan, divide the work, check each other and stop for your decisions.': '不同的 AI 同为一队：共谋其策，分任其事，互审其功，大事由你定夺。',
     'Or pick a session on the left.': '或在左侧选择一个会话。',
     'Based on multiagents by Arman Andreasyan (MIT), github.com/zetbrush/multiagents.':
         '基于 Arman Andreasyan 的开源项目 multiagents（MIT 许可）改写：github.com/zetbrush/multiagents。',

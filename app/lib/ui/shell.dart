@@ -650,7 +650,7 @@ class _Welcome extends StatelessWidget {
             Row(mainAxisSize: MainAxisSize.min, children: [rule(), const SizedBox(width: 10), Icon(Icons.diamond_outlined, size: 10, color: gold), const SizedBox(width: 10), rule()]),
             const SizedBox(height: 18),
             Text(
-              tr('Claude, Codex and Gemini as one team: they plan, divide the work, check each other and stop for your decisions.'),
+              tr('Different AIs as one team: they plan, divide the work, check each other and stop for your decisions.'),
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.hintColor, height: 1.7, letterSpacing: 0.4),
             ),
