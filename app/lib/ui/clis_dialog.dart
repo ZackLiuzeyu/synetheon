@@ -97,7 +97,7 @@ Future<void> clisDialog(BuildContext context, AppController app) async {
                   Row(
                     children: [
                       Icon(
-                        p.installed ? Icons.check_circle : Icons.radio_button_unchecked,
+                        p.installed ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked,
                         size: 16,
                         color: p.installed ? Colors.green : hint,
                       ),

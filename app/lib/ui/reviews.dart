@@ -134,7 +134,7 @@ class _ReviewCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: r.status == 'disputed'
                     ? FilledButton.icon(
-                        icon: const Icon(Icons.gavel, size: 16),
+                        icon: const Icon(Icons.gavel_outlined, size: 16),
                         label: Text(tr('Rule')),
                         onPressed: () => _ruleDialog(context, app, r),
                       )

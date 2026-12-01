@@ -112,7 +112,7 @@ class _PlanPanelState extends State<PlanPanel> {
                                 ),
                               ),
                               Expanded(
-                                child: InkWell(
+                                child: HoverInk(
                                   onTap: () async {
                                     final v = await promptDialog(
                                       context,
@@ -157,7 +157,7 @@ class _PlanPanelState extends State<PlanPanel> {
                               ),
                               IconButton(
                                 tooltip: tr('Delete task'),
-                                icon: const Icon(Icons.close, size: 16),
+                                icon: const Icon(Icons.close_rounded, size: 16),
                                 onPressed: () async {
                                   final ok = await confirmDialog(
                                     context,
@@ -392,7 +392,7 @@ class _LocksPanelState extends State<LocksPanel> {
                         DataRow(
                           cells: [
                             DataCell(
-                              InkWell(
+                              HoverInk(
                                 onTap: () => openFileRef(app, l.filePath),
                                 child: Text(
                                   l.filePath,
@@ -794,7 +794,7 @@ class _UsagePanelState extends State<UsagePanel> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.remove, size: 16),
+                          icon: const Icon(Icons.remove_rounded, size: 16),
                           onPressed: () {
                             final c = _guards[g.id] ??= TextEditingController(text: '${g.currentValue}');
                             c.text = '${((num.tryParse(c.text) ?? 0) - 1).clamp(0, double.infinity)}';
@@ -810,7 +810,7 @@ class _UsagePanelState extends State<UsagePanel> {
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.add, size: 16),
+                          icon: const Icon(Icons.add_rounded, size: 16),
                           onPressed: () {
                             final c = _guards[g.id]!;
                             c.text = '${(num.tryParse(c.text) ?? 0) + 1}';

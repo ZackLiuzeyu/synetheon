@@ -44,7 +44,7 @@ class TerminalPanel extends StatelessWidget {
       GlassDropdownItem<int?>(value: null, label: tr('Project folder'), icon: Icons.folder_outlined),
       for (final sl in s.slots)
         if (sl.workspace != null)
-          GlassDropdownItem<int?>(value: sl.id, label: tr('Workspace of {name}', {'name': sl.name}), icon: Icons.call_split),
+          GlassDropdownItem<int?>(value: sl.id, label: tr('Workspace of {name}', {'name': sl.name}), icon: Icons.call_split_rounded),
     ];
   }
 
@@ -55,7 +55,7 @@ class TerminalPanel extends StatelessWidget {
     final hasWorkspaces = app.state!.slots.any((sl) => sl.workspace != null);
     Widget newButton({bool big = false}) {
       final label = Text(tr('New terminal'));
-      const icon = Icon(Icons.add, size: 16);
+      const icon = Icon(Icons.add_rounded, size: 16);
       if (!hasWorkspaces) {
         return big
             ? FilledButton.icon(onPressed: () => app.openTerminal(), icon: icon, label: label)
@@ -101,7 +101,7 @@ class TerminalPanel extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (var i = 0; i < terms.length; i++)
-                      InkWell(
+                      HoverInk(
                         onTap: () {
                           app.activeTerminal = i;
                           app.refresh();
@@ -115,7 +115,7 @@ class TerminalPanel extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.terminal, size: 14, color: terms[i].exited ? theme.hintColor : null),
+                              Icon(Icons.terminal_outlined, size: 14, color: terms[i].exited ? theme.hintColor : null),
                               const SizedBox(width: 6),
                               Text(
                                 '${terms[i].title}${terms[i].exited ? ' · ${tr('ended')}' : ''}',
@@ -124,7 +124,7 @@ class TerminalPanel extends StatelessWidget {
                               IconButton(
                                 tooltip: tr('Close'),
                                 visualDensity: VisualDensity.compact,
-                                icon: const Icon(Icons.close, size: 14),
+                                icon: const Icon(Icons.close_rounded, size: 14),
                                 onPressed: () => app.closeTerminal(i),
                               ),
                             ],

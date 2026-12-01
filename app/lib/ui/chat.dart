@@ -167,7 +167,7 @@ class _ChatPanelState extends State<ChatPanel> {
         final open = _openNotes.contains(m.id);
         rows.add(
           Center(
-            child: InkWell(
+            child: HoverInk(
               onTap: () => setState(() => open ? _openNotes.remove(m.id) : _openNotes.add(m.id)),
               child: Tooltip(
                 message: '${fmtTime(m.sentAt)} · ${m.type}',
@@ -729,7 +729,7 @@ class _ComposerState extends State<Composer> {
                     onPressed: archived || _sending ? null : _send,
                     icon: _sending
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send, size: 18),
+                        : const Icon(Icons.send_outlined, size: 18),
                   ),
                 ),
               ],

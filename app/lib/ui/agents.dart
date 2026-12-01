@@ -333,7 +333,7 @@ class TeamRoster extends StatelessWidget {
         for (final slot in slots)
           Opacity(
             opacity: slot.released ? 0.55 : 1,
-            child: ListTile(
+            child: Material(type: MaterialType.transparency, child: ListTile(hoverColor: AppColors.accent(context).withValues(alpha: 0.10), 
               dense: true,
               leading: Avatar.slot(
                 slot,
@@ -370,11 +370,11 @@ class TeamRoster extends StatelessWidget {
               onTap: slot.released ? null : () => app.messageSlot(slot),
               trailing: GlassDropdownButton<String>(
                 tooltip: tr('Actions'),
-                icon: const Icon(Icons.more_horiz, size: 18),
+                icon: const Icon(Icons.more_horiz_rounded, size: 18),
                 onSelected: (k) => agentAction(context, app, k, slot),
                 items: agentMenuItems(slot),
               ),
-            ),
+            )),
           ),
       ],
     );
@@ -398,14 +398,14 @@ List<GlassDropdownItem<String>> agentMenuItems(Slot slot) {
     slot.paused
         ? item('resume', 'Resume', Icons.play_arrow_rounded, enabled: live)
         : item('pause', 'Pause', Icons.pause_rounded, enabled: live),
-    item('settings', 'Settings (model, approvals, limit)', Icons.tune, enabled: live),
-    item('activity', 'Show activity', Icons.timeline),
+    item('settings', 'Settings (model, approvals, limit)', Icons.tune_rounded, enabled: live),
+    item('activity', 'Show activity', Icons.timeline_rounded),
     item('role', 'Change role', Icons.badge_outlined, enabled: live),
     item('rename', 'Rename', Icons.edit_outlined, enabled: live),
     slot.online
         ? item('take-offline', 'Take offline', Icons.cloud_off_outlined, enabled: live)
         : item('bring-online', 'Bring online', Icons.cloud_outlined, enabled: live),
-    item('sendback', 'Send back for revision', Icons.undo, enabled: live),
+    item('sendback', 'Send back for revision', Icons.undo_rounded, enabled: live),
     item('release', 'Release', Icons.outbox_outlined, enabled: live, divider: true),
     item('remove', 'Remove', Icons.delete_outline, danger: true),
   ];

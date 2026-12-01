@@ -136,7 +136,7 @@ class HumanAvatar extends StatelessWidget {
   Widget build(BuildContext context) => CircleAvatar(
     radius: size / 2,
     backgroundColor: Theme.of(context).colorScheme.primary,
-    child: Icon(Icons.person, size: size * 0.6, color: Colors.white),
+    child: Icon(Icons.person_outline_rounded, size: size * 0.6, color: Colors.white),
   );
 }
 
@@ -161,7 +161,7 @@ class Badge2 extends StatelessWidget {
         style: TextStyle(fontSize: 11.5, color: _readable(context, color), fontWeight: FontWeight.w500),
       ),
     );
-    if (onTap != null) w = InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: w);
+    if (onTap != null) w = HoverInk(onTap: onTap, borderRadius: BorderRadius.circular(20), child: w);
     if (tooltip != null) w = Tooltip(message: tooltip!, child: w);
     return w;
   }
@@ -260,6 +260,50 @@ class _PressableState extends State<Pressable> {
     );
     if (widget.tooltip != null) w = Tooltip(message: widget.tooltip!, child: w);
     return w;
+  }
+}
+
+/// An InkWell whose hover and press always show: it brings its own (transparent) Material, so a
+/// coloured box between it and the page's Material cannot hide the highlight.
+class HoverInk extends StatelessWidget {
+  const HoverInk({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onDoubleTap,
+    this.onLongPress,
+    this.onSecondaryTap,
+    this.borderRadius,
+    this.customBorder,
+    this.hoverColor,
+    this.highlightColor,
+    this.mouseCursor,
+  });
+  final Widget child;
+  final VoidCallback? onTap, onDoubleTap, onLongPress, onSecondaryTap;
+  final BorderRadius? borderRadius;
+  final ShapeBorder? customBorder;
+  final Color? hoverColor, highlightColor;
+  final MouseCursor? mouseCursor;
+  @override
+  Widget build(BuildContext context) {
+    final gold = AppColors.accent(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        onDoubleTap: onDoubleTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: onSecondaryTap,
+        borderRadius: borderRadius ?? (customBorder == null ? BorderRadius.circular(AppRadius.button) : null),
+        customBorder: customBorder,
+        splashFactory: NoSplash.splashFactory,
+        hoverColor: hoverColor ?? gold.withValues(alpha: 0.10),
+        highlightColor: highlightColor ?? gold.withValues(alpha: 0.18),
+        mouseCursor: mouseCursor ?? (onTap != null ? SystemMouseCursors.click : null),
+        child: child,
+      ),
+    );
   }
 }
 
@@ -514,7 +558,7 @@ class Pick<T> extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: enabled ? AppColors.primary(context) : theme.disabledColor),
+            Icon(Icons.expand_more_rounded, size: 18, color: enabled ? AppColors.primary(context) : theme.disabledColor),
           ],
         ),
       ),

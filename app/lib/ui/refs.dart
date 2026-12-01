@@ -172,7 +172,7 @@ class _RefsResultState extends State<_RefsResult> {
                                       ),
                                     ),
                                   if (rec?['url'] != null)
-                                    InkWell(
+                                    HoverInk(
                                       onTap: () => launchUrl(Uri.parse(rec['url'] as String), mode: LaunchMode.externalApplication),
                                       child: Padding(
                                         padding: const EdgeInsets.only(top: 3),
@@ -208,7 +208,7 @@ class _RefsResultState extends State<_RefsResult> {
         FutureBuilder<Json>(
           future: _run,
           builder: (context, snap) => TextButton.icon(
-            icon: const Icon(Icons.copy, size: 16),
+            icon: const Icon(Icons.content_copy_outlined, size: 16),
             label: Text(tr('Copy report')),
             onPressed: snap.hasData
                 ? () async {

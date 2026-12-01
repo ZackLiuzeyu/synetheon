@@ -50,6 +50,6 @@ describe("compute on a server", () => {
 describe("pulling results back", () => {
   test("keeps local files that are newer than the server's (seen live: a pull overwrote an audit edited locally)", () => {
     const s = remoteScripts({ host: "lab", dir: "~/synetheon/sle" });
-    expect(s["lab-pull.sh"].match(/rsync -azu /g)?.length).toBe(2);
+    expect(s["lab-pull.sh"]!.match(/rsync -azu /g)?.length).toBe(2);
   });
 });

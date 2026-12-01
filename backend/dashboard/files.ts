@@ -6,6 +6,7 @@
 // included), so the browser can never read outside it.
 // ============================================================================
 
+import { imagePng, fileHtml } from "./preview.ts";
 import { rootFor } from "./git.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -313,6 +314,23 @@ export async function handleFs(broker: BrokerClient, op: string, url: URL): Prom
       // (Not for PDFs: Chrome refuses to show a PDF in a sandboxed document.)
       if (SCRIPTABLE.test(type)) headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'";
       return new Response(file, { headers });
+    }
+
+    // Any image the system can read (TIFF, HEIC, PSD, EPS, RAW…), or a document's first page, as PNG
+    case "image": {
+      const abs = resolveInRoot(root, rel);
+      const max = Math.min(Math.max(Number(url.searchParams.get("max")) || 2400, 64), 6000);
+      let png: string;
+      try { png = imagePng(abs, max); } catch (e) { throw new ApiError(e instanceof Error ? e.message : String(e), 415); }
+      return new Response(Bun.file(png), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+
+    // Word/RTF/ODT, spreadsheets, slides, notebooks, archive listings as one HTML page
+    case "html": {
+      const abs = resolveInRoot(root, rel);
+      let html: string;
+      try { html = fileHtml(abs); } catch (e) { throw new ApiError(e instanceof Error ? e.message : String(e), 415); }
+      return Response.json({ ok: true, result: { html } });
     }
 
     case "docx": {

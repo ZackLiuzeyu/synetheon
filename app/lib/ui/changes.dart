@@ -113,7 +113,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
                 const Spacer(),
                 if (scopeSlot != null)
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.merge, size: 16),
+                    icon: const Icon(Icons.merge_rounded, size: 16),
                     label: Text(tr('Merge into main folder')),
                     onPressed: _busy ? null : () => mergeWorkspaceAction(context, app, scopeSlot),
                   ),
@@ -178,7 +178,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
           PrButton(app: app, compact: MediaQuery.sizeOf(context).width < 700),
           IconButton(
             tooltip: tr('Refresh'),
-            icon: const Icon(Icons.refresh, size: 18),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
             onPressed: () {
               app.loadGit();
               app.loadPr();
@@ -209,7 +209,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
           title: Text(tr('Select all'), style: const TextStyle(fontSize: 12.5)),
         ),
         for (final f in files)
-          InkWell(
+          HoverInk(
             onTap: () {
               setState(() => _open = f.path);
               // Wide screens show the diff in the right-hand preview pane; phones in a sheet
@@ -288,7 +288,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
               ),
               const Spacer(),
               FilledButton.icon(
-                icon: const Icon(Icons.check, size: 16),
+                icon: const Icon(Icons.check_rounded, size: 16),
                 onPressed: _busy
                     ? null
                     : () async {
@@ -372,7 +372,7 @@ class _DiffPaneState extends State<DiffPane> {
                   onPressed: () => widget.app.openPreview(f.path),
                 ),
               if (widget.onClose != null)
-                IconButton(tooltip: tr('Close'), icon: const Icon(Icons.close, size: 18), onPressed: widget.onClose),
+                IconButton(tooltip: tr('Close'), icon: const Icon(Icons.close_rounded, size: 18), onPressed: widget.onClose),
             ],
           ),
         ),
@@ -454,7 +454,7 @@ class BranchMenu extends StatelessWidget {
             GlassDropdownItem(
               value: () => act('Switch branch', 'switch', {'branch': x['name']}),
               enabled: x['current'] != true,
-              icon: x['current'] == true ? Icons.check : Icons.call_split,
+              icon: x['current'] == true ? Icons.check_rounded : Icons.call_split_rounded,
               label: '${x['name']}',
             ),
           GlassDropdownItem(
@@ -462,7 +462,7 @@ class BranchMenu extends StatelessWidget {
               final name = await promptDialog(context, title: tr('New branch'), label: 'Branch name', sid: sid);
               if (name != null) await act('New branch', 'branch', {'name': name});
             },
-            icon: Icons.add,
+            icon: Icons.add_rounded,
             label: tr('New branch…'),
           ),
         ],
@@ -470,7 +470,7 @@ class BranchMenu extends StatelessWidget {
           value: () => act('Pull', 'pull'),
           enabled: upstream != null,
           dividerBefore: !workspace,
-          icon: Icons.download,
+          icon: Icons.download_rounded,
           label: tr('Pull (fast-forward only)'),
         ),
         GlassDropdownItem(
@@ -485,14 +485,14 @@ class BranchMenu extends StatelessWidget {
             if (ok) await act('Push', 'push');
           },
           enabled: hasRemote,
-          icon: Icons.upload,
+          icon: Icons.upload_rounded,
           label: tr('Push'),
         ),
       ],
       customButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.call_split, size: 16),
+          const Icon(Icons.call_split_rounded, size: 16),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -514,7 +514,7 @@ class BranchMenu extends StatelessWidget {
             const SizedBox(width: 6),
             Text(tr('not pushed'), style: TextStyle(fontSize: 12, color: theme.hintColor)),
           ],
-          const Icon(Icons.arrow_drop_down, size: 18),
+          const Icon(Icons.expand_more_rounded, size: 18),
         ],
       ),
     );
@@ -539,7 +539,7 @@ class PrButton extends StatelessWidget {
         child: Tooltip(
           message: '${pr['title'] ?? ''}\n${pr['url']}',
           child: ActionChip(
-            avatar: Icon(Icons.merge_type, size: 16, color: pr['state'] == 'MERGED' ? Palette.purple : Palette.green),
+            avatar: Icon(Icons.merge_rounded, size: 16, color: pr['state'] == 'MERGED' ? Palette.purple : Palette.green),
             label: Text(
               compact
                   ? '#${pr['number']}'
@@ -555,7 +555,7 @@ class PrButton extends StatelessWidget {
     if (compact) {
       return IconButton(
         tooltip: tr(workspace ? 'Push & create PR' : 'Create PR'),
-        icon: const Icon(Icons.merge_type, size: 18),
+        icon: const Icon(Icons.merge_rounded, size: 18),
         onPressed: b['gh'] != true
             ? () => app.toast(tr('Creating a pull request needs the GitHub CLI: install gh and run gh auth login'), ToastKind.warn)
             : () => createPrDialog(context, app),
@@ -564,7 +564,7 @@ class PrButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: OutlinedButton.icon(
-        icon: const Icon(Icons.merge_type, size: 16),
+        icon: const Icon(Icons.merge_rounded, size: 16),
         label: Text(tr(workspace ? 'Push & create PR' : 'Create PR')),
         onPressed: b['gh'] != true
             ? () => app.toast(tr('Creating a pull request needs the GitHub CLI: install gh and run gh auth login'), ToastKind.warn)

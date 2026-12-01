@@ -104,11 +104,21 @@ class ExplorerState extends State<Explorer> {
 }
 
 IconData fileIcon(String name, bool isDir, bool open) {
-  if (isDir) return open ? Icons.folder_open : Icons.folder;
+  if (isDir) return open ? Icons.folder_open_outlined : Icons.folder_outlined;
   final ext = extOf(name);
-  if (const {'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'}.contains(ext)) return Icons.image_outlined;
-  if (const {'md', 'markdown', 'txt', 'rst', 'docx', 'doc', 'pdf'}.contains(ext)) return Icons.description_outlined;
-  if (const {'csv', 'tsv', 'xlsx', 'xls'}.contains(ext)) return Icons.table_chart_outlined;
+  if (_imageExt.contains(ext) || const {'svg', 'tif', 'tiff', 'heic', 'heif', 'avif', 'psd', 'eps', 'ai', 'jp2', 'dng', 'cr2', 'nef', 'icns'}.contains(ext)) {
+    return Icons.image_outlined;
+  }
+  if (ext == 'pdf') return Icons.picture_as_pdf_outlined;
+  if (const {'md', 'markdown', 'txt', 'rst', 'docx', 'doc', 'rtf', 'odt', 'pages', 'tex'}.contains(ext)) return Icons.description_outlined;
+  if (const {'csv', 'tsv', 'xlsx', 'xlsm', 'xls', 'ods', 'numbers', 'parquet'}.contains(ext)) return Icons.table_chart_outlined;
+  if (const {'pptx', 'ppt', 'key', 'odp'}.contains(ext)) return Icons.slideshow_outlined;
+  if (_videoExt.contains(ext)) return Icons.movie_outlined;
+  if (_audioExt.contains(ext)) return Icons.music_note_outlined;
+  if (const {'zip', 'jar', 'tar', 'tgz', 'gz', 'bz2', 'xz', '7z', 'rar'}.contains(ext)) return Icons.folder_zip_outlined;
+  if (ext == 'ipynb') return Icons.auto_stories_outlined;
+  if (const {'r', 'rmd', 'qmd', 'py', 'js', 'ts', 'tsx', 'dart', 'sh', 'go', 'rs', 'java', 'c', 'cpp', 'swift', 'sql', 'jl'}.contains(ext)) return Icons.code_rounded;
+  if (const {'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'xml', 'env', 'lock'}.contains(ext)) return Icons.data_object_rounded;
   return Icons.insert_drive_file_outlined;
 }
 
@@ -129,7 +139,7 @@ class _TreeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return HoverInk(
       onTap: onTap,
       child: Container(
         color: selected ? theme.colorScheme.primary.withValues(alpha: 0.12) : null,
@@ -138,7 +148,7 @@ class _TreeRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 14,
-              child: entry.isDir ? Icon(open ? Icons.expand_more : Icons.chevron_right, size: 14, color: theme.hintColor) : null,
+              child: entry.isDir ? Icon(open ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 14, color: theme.hintColor) : null,
             ),
             Icon(fileIcon(entry.name, entry.isDir, open), size: 16, color: entry.isDir ? AppColors.accent(context) : theme.hintColor),
             const SizedBox(width: 6),
@@ -155,7 +165,44 @@ class _TreeRow extends StatelessWidget {
 
 // --- Preview ---
 
-const _imageExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif'};
+/// Images Flutter decodes itself (a failed decode falls back to the server's PNG)
+const _imageExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'wbmp'};
+
+/// Images and document pages the server converts to PNG (sips / ImageMagick / Quick Look)
+const _convertExt = {
+  'tif', 'tiff', 'heic', 'heif', 'avif', 'psd', 'psb', 'eps', 'ps', 'ai', 'jp2', 'j2k', 'jpf', 'jpx', 'tga', 'exr', 'hdr',
+  'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2', 'pict', 'pct', 'icns', 'xcf', 'emf', 'wmf', 'svgz',
+  'key', 'pages', 'numbers', 'xls', 'ppt', 'pps', 'sketch', 'odp', 'odg', 'epub', 'vsdx',
+};
+
+/// Documents and containers the server renders as HTML
+const _htmlExt = {
+  'doc', 'rtf', 'rtfd', 'odt', 'wordml', 'webarchive', 'xlsx', 'xlsm', 'ods', 'pptx', 'ipynb',
+  'zip', 'jar', 'tar', 'tgz', 'gz', 'bz2', 'xz', 'tbz2', 'txz',
+};
+
+const _videoExt = {'mp4', 'm4v', 'mov', 'webm'};
+const _audioExt = {'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus'};
+
+/// Files that never have a text diff: the Changes tab shows them as the explorer does
+bool isBinaryExt(String ext) =>
+    _imageExt.contains(ext) ||
+    _convertExt.contains(ext) ||
+    _htmlExt.contains(ext) ||
+    _videoExt.contains(ext) ||
+    _audioExt.contains(ext) ||
+    const {'pdf', 'docx', 'pptx', 'xlsx', 'rds', 'rdata', 'parquet', 'h5', 'h5ad', 'feather', 'sqlite', 'db', 'bam', 'so', 'dylib', 'exe', 'dll', 'woff', 'woff2', 'ttf', 'otf', '7z', 'rar', 'dmg', 'iso', 'class', 'pyc', 'o', 'a'}.contains(ext);
+
+/// Text that is really bytes (NULs or many undecodable characters near the start)
+bool looksBinary(String text) {
+  final head = text.length > 4000 ? text.substring(0, 4000) : text;
+  if (head.isEmpty) return false;
+  var bad = 0;
+  for (final c in head.codeUnits) {
+    if (c == 0 || c == 0xFFFD || (c < 9) || (c > 13 && c < 32 && c != 27)) bad++;
+  }
+  return bad > head.length * 0.02;
+}
 const _webExt = {'html', 'htm', 'svg', 'pdf', 'docx'};
 const _textExt = {
   'txt',
@@ -249,12 +296,37 @@ class _PreviewPaneState extends State<PreviewPane> {
   Uri _raw(String path, {bool download = false}) =>
       app.api!.fsUrl('raw', app.sid!, {'path': path, if (download) 'download': 1, if (_slot != null) 'slot_id': _slot});
 
+  /// The server's PNG of the file (any image format, or a document's first page)
+  Uri _png(String path) => app.api!.fsUrl('image', app.sid!, {'path': path, 'max': 2400, if (_slot != null) 'slot_id': _slot, '_': _reload});
+
+  String _mediaPage(Uri src, bool video) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? '#111319' : '#f6f1e7';
+    final tag = video
+        ? '<video controls preload="metadata" src="$src" style="max-width:100%;max-height:92vh;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)"></video>'
+        : '<audio controls preload="metadata" src="$src" style="width:min(520px,90vw)"></audio>';
+    return '<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
+        '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:$bg">$tag</body></html>';
+  }
+
   void _open(String path) {
     _path = path;
     final ext = extOf(baseName(path));
     _web = null;
-    if (_imageExt.contains(ext)) {
+    if (_imageExt.contains(ext) || _convertExt.contains(ext)) {
       _content = Future.value(null);
+    } else if ((_videoExt.contains(ext) || _audioExt.contains(ext)) && _webViewSupported) {
+      final c = WebViewController()..setJavaScriptMode(JavaScriptMode.disabled);
+      c.loadHtmlString(_mediaPage(_raw(path), _videoExt.contains(ext)), baseUrl: app.api!.base.toString());
+      _web = c;
+      _content = Future.value(null);
+    } else if (_htmlExt.contains(ext) && _webViewSupported) {
+      final c = WebViewController()..setJavaScriptMode(JavaScriptMode.disabled);
+      _content = app.api!.get('/api/fs/html', {'session_id': app.sid, 'path': path, if (_slot != null) 'slot_id': _slot}).then((r) {
+        c.loadHtmlString((r as Map)['html'] as String);
+        return null;
+      });
+      _web = c;
     } else if (_webExt.contains(ext) && _webViewSupported) {
       final c = WebViewController()
         ..setJavaScriptMode(ext == 'html' || ext == 'htm' ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
@@ -273,7 +345,7 @@ class _PreviewPaneState extends State<PreviewPane> {
         _content = Future.value(null);
       }
       _web = c;
-    } else if (_webExt.contains(ext) || const {'xlsx', 'xls', 'pptx', 'zip', 'mp4', 'mov', 'mp3', 'wav'}.contains(ext)) {
+    } else if (_webExt.contains(ext) || _htmlExt.contains(ext) || _videoExt.contains(ext) || _audioExt.contains(ext) || isBinaryExt(ext)) {
       _content = Future.value(null);
     } else {
       _content = app.api!.getText(_raw(path));
@@ -286,7 +358,8 @@ class _PreviewPaneState extends State<PreviewPane> {
     final diff = app.previewDiff;
     final changed = diff != null && app.sid != null ? ChangedFile(diff) : null;
     // A binary change (PDF, image…) has no text diff: show the file itself, as the explorer does
-    final binaryChange = changed != null && changed.binary && changed.status != 'deleted';
+    // (by its kind too: git does not flag every new image or document as binary)
+    final binaryChange = changed != null && (changed.binary || isBinaryExt(extOf(baseName(changed.path)))) && changed.status != 'deleted';
     if (changed != null && !binaryChange) {
       return DiffPane(key: ValueKey('diff:${changed.path}:${app.changesSlot ?? ''}'), app: app, file: changed, onClose: app.closeDiff);
     }
@@ -305,15 +378,24 @@ class _PreviewPaneState extends State<PreviewPane> {
     final ext = extOf(name);
 
     Widget body;
-    if (_imageExt.contains(ext)) {
-      body = InteractiveViewer(
-        maxScale: 8,
-        child: Center(
-          child: Image.network(
-            '${_raw(path)}&_=$_reload',
-            errorBuilder: (_, e, _) => EmptyNote(tr('Cannot preview: {why}', {'why': '$e'})),
-          ),
-        ),
+    if (_imageExt.contains(ext) || _convertExt.contains(ext)) {
+      Widget converted() => Image.network(
+        _png(path).toString(),
+        key: ValueKey('png:$path:$_reload'),
+        filterQuality: FilterQuality.medium,
+        loadingBuilder: (_, child, p) => p == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        errorBuilder: (_, e, _) => _NoPreview(app: app, path: path, raw: _raw(path), download: _raw(path, download: true)),
+      );
+      body = _ImageStage(
+        child: _convertExt.contains(ext)
+            ? converted()
+            : Image.network(
+                '${_raw(path)}&_=$_reload',
+                key: ValueKey('raw:$path:$_reload'),
+                filterQuality: FilterQuality.medium,
+                // A file Flutter cannot decode (16-bit, CMYK, an unusual profile…): the server converts it
+                errorBuilder: (_, _, _) => converted(),
+              ),
       );
     } else if (_web != null) {
       body = FutureBuilder(
@@ -327,7 +409,7 @@ class _PreviewPaneState extends State<PreviewPane> {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
           if (snap.hasError) return EmptyNote(tr('${snap.error}'));
           final text = snap.data;
-          if (text is! String) return _NoPreview(app: app, path: path, raw: _raw(path), download: _raw(path, download: true));
+          if (text is! String || looksBinary(text)) return _NoPreview(app: app, path: path, raw: _raw(path), download: _raw(path, download: true));
           if (ext == 'md' || ext == 'markdown' || ext == 'mdx') {
             return SingleChildScrollView(
               padding: const EdgeInsets.all(18),
@@ -361,7 +443,7 @@ class _PreviewPaneState extends State<PreviewPane> {
               ),
               IconButton(
                 tooltip: tr('Reload'),
-                icon: const Icon(Icons.refresh, size: 16),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
                 onPressed: () => setState(() {
                   _reload++;
                   _open(path);
@@ -375,22 +457,22 @@ class _PreviewPaneState extends State<PreviewPane> {
                 ),
               IconButton(
                 tooltip: tr('Mention in chat'),
-                icon: const Icon(Icons.alternate_email, size: 16),
+                icon: const Icon(Icons.alternate_email_rounded, size: 16),
                 onPressed: () => app.mention(path),
               ),
               IconButton(
                 tooltip: tr('Open in browser'),
-                icon: const Icon(Icons.open_in_new, size: 16),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
                 onPressed: () => launchUrl(_raw(path), mode: LaunchMode.externalApplication),
               ),
               IconButton(
                 tooltip: tr('Download'),
-                icon: const Icon(Icons.download, size: 16),
+                icon: const Icon(Icons.download_rounded, size: 16),
                 onPressed: () => launchUrl(_raw(path, download: true), mode: LaunchMode.externalApplication),
               ),
               IconButton(
                 tooltip: tr('Close preview'),
-                icon: const Icon(Icons.close, size: 16),
+                icon: const Icon(Icons.close_rounded, size: 16),
                 onPressed: () {
                   if (binaryChange) {
                     app.closeDiff();
@@ -415,6 +497,37 @@ class _PreviewPaneState extends State<PreviewPane> {
           ),
         Expanded(child: body),
       ],
+    );
+  }
+}
+
+/// An image on a paper stage: fitted, zoomable to 10×, with a fine frame.
+class _ImageStage extends StatelessWidget {
+  const _ImageStage({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      color: theme.colorScheme.surfaceContainerLowest,
+      child: InteractiveViewer(
+        maxScale: 10,
+        minScale: 0.5,
+        boundaryMargin: const EdgeInsets.all(200),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: theme.dividerColor, width: 0.8),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))],
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

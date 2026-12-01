@@ -79,7 +79,7 @@ Future<bool> formDialog(
                     ],
                   ),
                 ),
-                IconButton(icon: const Icon(Icons.close, size: 18), onPressed: busy ? null : cancel),
+                IconButton(icon: const Icon(Icons.close_rounded, size: 18), onPressed: busy ? null : cancel),
               ],
             ),
             content: SizedBox(
@@ -384,7 +384,7 @@ class _RoleFieldState extends State<RoleField> {
           ),
           IconButton(
             tooltip: tr('Preset roles'),
-            icon: const Icon(Icons.list_rounded, size: 18),
+            icon: const Icon(Icons.format_list_bulleted_rounded, size: 18),
             onPressed: () => setState(() => _typing = false),
           ),
         ],
@@ -1023,7 +1023,7 @@ class DirField extends StatelessWidget {
       if (_canPick) ...[
         const SizedBox(width: 8),
         OutlinedButton.icon(
-          icon: const Icon(Icons.folder_open, size: 16),
+          icon: const Icon(Icons.folder_open_outlined, size: 16),
           label: Text(tr('Choose…')),
           onPressed: () async {
             final d = await getDirectoryPath(confirmButtonText: tr('Pick a folder'));
@@ -1299,7 +1299,7 @@ Future<void> newTeamDialog(BuildContext context, AppController app) async {
                 ),
                 IconButton(
                   tooltip: tr('Remove'),
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => update(() {
                     agents.remove(a);
                     changed();
@@ -1744,7 +1744,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
             style: TextStyle(color: Theme.of(ctx).hintColor),
           ),
         for (final p in app.providers)
-          ListTile(
+          Material(type: MaterialType.transparency, child: ListTile(hoverColor: AppColors.accent(context).withValues(alpha: 0.10), 
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text.rich(
@@ -1793,7 +1793,7 @@ Future<void> providersDialog(BuildContext context, AppController app) async {
                 ),
               ],
             ),
-          ),
+          )),
         sectionLabel(
           ctx,
           'Add or edit',
@@ -1989,7 +1989,7 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
         if (canLocal)
           SegmentedButton<ConnMode>(
             segments: [
-              ButtonSegment(value: ConnMode.local, label: Text(tr('Local backend')), icon: const Icon(Icons.computer, size: 16)),
+              ButtonSegment(value: ConnMode.local, label: Text(tr('Local backend')), icon: const Icon(Icons.computer_outlined, size: 16)),
               ButtonSegment(value: ConnMode.remote, label: Text(tr('Remote server')), icon: const Icon(Icons.cloud_outlined, size: 16)),
             ],
             selected: {mode},

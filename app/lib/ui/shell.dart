@@ -129,21 +129,39 @@ class _ShellState extends State<Shell> {
   }
 }
 
-class _Resizer extends StatelessWidget {
+class _Resizer extends StatefulWidget {
   const _Resizer({required this.onDrag, required this.onEnd});
   final ValueChanged<double> onDrag;
   final VoidCallback onEnd;
   @override
+  State<_Resizer> createState() => _ResizerState();
+}
+
+/// The panel edge: a hairline that turns gold under the pointer and while dragged.
+class _ResizerState extends State<_Resizer> {
+  bool _hot = false, _drag = false;
+  @override
   Widget build(BuildContext context) => MouseRegion(
     cursor: SystemMouseCursors.resizeColumn,
+    onEnter: (_) => setState(() => _hot = true),
+    onExit: (_) => setState(() => _hot = false),
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
-      onHorizontalDragEnd: (_) => onEnd(),
-      child: Container(
+      onHorizontalDragStart: (_) => setState(() => _drag = true),
+      onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+      onHorizontalDragEnd: (_) {
+        setState(() => _drag = false);
+        widget.onEnd();
+      },
+      child: SizedBox(
         width: 5,
-        alignment: Alignment.center,
-        child: VerticalDivider(width: 1, color: Theme.of(context).dividerColor),
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: _hot || _drag ? 2 : 0.8,
+            color: _hot || _drag ? AppColors.accent(context) : Theme.of(context).dividerColor,
+          ),
+        ),
       ),
     ),
   );
@@ -175,7 +193,8 @@ class _TopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          IconButton(tooltip: tr('Sessions and files'), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onLeft),
+          // The same glyph as the right toggle, mirrored: one panel on each side
+          IconButton(tooltip: tr('Sessions and files'), icon: Transform.flip(flipX: true, child: const Icon(Icons.view_sidebar_outlined, size: 18)), onPressed: onLeft),
           Image.asset('assets/logo.png', width: 24, height: 24, filterQuality: FilterQuality.medium),
           const SizedBox(width: 8),
           if (!narrow) Text(tr('Synetheon'), style: AppFonts.title.copyWith(fontSize: 17, letterSpacing: 2, color: theme.colorScheme.onSurface)),
@@ -191,7 +210,7 @@ class _TopBar extends StatelessWidget {
                     Dot(wsColor),
                     const SizedBox(width: 6),
                     Flexible(child: Text(s?.session?.name ?? tr('No session selected'), overflow: TextOverflow.ellipsis)),
-                    const Icon(Icons.arrow_drop_down, size: 18),
+                    const Icon(Icons.expand_more_rounded, size: 18),
                   ],
                 ),
               ),
@@ -205,7 +224,7 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 6),
           Tooltip(
             message: tr('Broker status'),
-            child: InkWell(
+            child: HoverInk(
               borderRadius: BorderRadius.circular(12),
               onTap: () => brokerDialog(context, app),
               child: Padding(
@@ -225,7 +244,7 @@ class _TopBar extends StatelessWidget {
           if (app.backend.supported && app.mode == ConnMode.local)
             IconButton(
               tooltip: tr('Backend log'),
-              icon: const Icon(Icons.terminal, size: 18),
+              icon: const Icon(Icons.terminal_outlined, size: 18),
               onPressed: () => backendLogDialog(context, app),
             ),
           IconButton(
@@ -233,7 +252,7 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(Icons.settings_outlined, size: 18),
             onPressed: () => appSettingsDialog(context, app),
           ),
-          IconButton(tooltip: tr('Toggle preview (Ctrl+J)'), icon: const Icon(Icons.vertical_split_outlined, size: 18), onPressed: onRight),
+          IconButton(tooltip: tr('Toggle preview (Ctrl+J)'), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onRight),
         ],
       ),
     );
@@ -266,11 +285,11 @@ class _LeftPane extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
+            child: HoverInk(
               onTap: onTap,
               child: Row(
                 children: [
-                  Icon(open ? Icons.expand_more : Icons.chevron_right, size: 16, color: theme.hintColor),
+                  Icon(open ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 16, color: theme.hintColor),
                   Flexible(
                     child: Text(
                       title,
@@ -293,7 +312,7 @@ class _LeftPane extends StatelessWidget {
           header(tr('Sessions').toUpperCase(), sessionsOpen, onToggleSessions, [
             IconButton(
               tooltip: tr('New team'),
-              icon: const Icon(Icons.add, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 18),
               onPressed: s == null ? null : () => newTeamDialog(context, app),
             ),
             IconButton(
@@ -311,12 +330,12 @@ class _LeftPane extends StatelessWidget {
           header('${tr('Explorer').toUpperCase()}  ${root != null ? baseName(root) : ''}', true, () {}, [
             IconButton(
               tooltip: tr('Refresh'),
-              icon: const Icon(Icons.refresh, size: 16),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
               onPressed: () => explorerKey.currentState?.refresh(),
             ),
             IconButton(
               tooltip: tr('Collapse folders'),
-              icon: const Icon(Icons.unfold_less, size: 16),
+              icon: const Icon(Icons.unfold_less_rounded, size: 16),
               onPressed: () => explorerKey.currentState?.collapseAll(),
             ),
           ]),
@@ -374,7 +393,7 @@ class _SessionList extends StatelessWidget {
         Tooltip(
           message: '${x.id}\n${x.projectDir}',
           waitDuration: const Duration(milliseconds: 600),
-          child: InkWell(
+          child: HoverInk(
             onTap: () {
               app.selectSession(x.id);
               onPicked?.call();
@@ -396,7 +415,7 @@ class _SessionList extends StatelessWidget {
                   Text(timeSince(x.lastActiveAt), style: TextStyle(fontSize: 11, color: theme.hintColor)),
                   GlassDropdownButton<VoidCallback>(
                     tooltip: tr('Session actions'),
-                    icon: const Icon(Icons.more_horiz, size: 16),
+                    icon: const Icon(Icons.more_horiz_rounded, size: 16),
                     padding: const EdgeInsets.all(6),
                     onSelected: (f) => f(),
                     items: sessionMenuItems(context, app, x),
@@ -541,7 +560,7 @@ Future<void> sessionPicker(BuildContext context, AppController app) async {
                   child: TextField(
                     controller: q,
                     autofocus: true,
-                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search, size: 18), hintText: tr('Search sessions...')),
+                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded, size: 18), hintText: tr('Search sessions...')),
                     onChanged: (_) => set(() {}),
                     onSubmitted: (_) => list.isNotEmpty ? pick(list.first) : null,
                   ),
@@ -550,7 +569,7 @@ Future<void> sessionPicker(BuildContext context, AppController app) async {
                   child: ListView(
                     children: [
                       for (final x in list)
-                        ListTile(
+                        Material(type: MaterialType.transparency, child: ListTile(hoverColor: AppColors.accent(context).withValues(alpha: 0.10), 
                           dense: true,
                           selected: x.id == s.sessionId,
                           leading: Dot(sessionDot(x.status)),
@@ -558,7 +577,7 @@ Future<void> sessionPicker(BuildContext context, AppController app) async {
                           subtitle: Text(x.projectDir, overflow: TextOverflow.ellipsis),
                           trailing: Text(timeSince(x.lastActiveAt), style: const TextStyle(fontSize: 11)),
                           onTap: () => pick(x),
-                        ),
+                        )),
                     ],
                   ),
                 ),
@@ -583,7 +602,7 @@ class _RightPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final team = app.state?.liveSlots.length ?? 0;
-    Widget t(String id, String label) => InkWell(
+    Widget t(String id, String label) => HoverInk(
       onTap: () => onTab(id),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -657,7 +676,7 @@ class _Welcome extends StatelessWidget {
             const SizedBox(height: 28),
             FilledButton.icon(
               onPressed: () => newTeamDialog(context, app),
-              icon: const Icon(Icons.add, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 18),
               label: Text(tr('New Team')),
             ),
             const SizedBox(height: 12),
@@ -736,7 +755,7 @@ class _Center extends StatelessWidget {
             child: Row(
               children: [
                 for (final t in kTabs)
-                  InkWell(
+                  HoverInk(
                     onTap: () => app.setTab(t),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -897,7 +916,7 @@ class _SessionBar extends StatelessWidget {
           ),
           btn(
             'Pause',
-            Icons.pause,
+            Icons.pause_rounded,
             archived || paused
                 ? null
                 : () async {
@@ -917,7 +936,7 @@ class _SessionBar extends StatelessWidget {
           ),
           btn(
             'Resume',
-            Icons.play_arrow,
+            Icons.play_arrow_rounded,
             archived || !paused
                 ? null
                 : () => app.run('Resume', () => app.post('session/control', {'session_id': sid, 'action': 'resume'})),
@@ -925,11 +944,11 @@ class _SessionBar extends StatelessWidget {
           ),
           btn(
             s.qaMode ? 'End Q&A' : 'Q&A mode',
-            s.qaMode ? Icons.play_circle_outline : Icons.back_hand_outlined,
+            s.qaMode ? Icons.play_circle_outline_rounded : Icons.back_hand_outlined,
             () => toggleQa(context, app),
             primary: s.qaMode,
           ),
-          btn('+ Add Agent', Icons.person_add_alt, archived ? null : () => addAgentDialog(context, app, sid)),
+          btn('+ Add Agent', Icons.person_add_outlined, archived ? null : () => addAgentDialog(context, app, sid)),
           GlassDropdownButton<VoidCallback>(
             tooltip: tr('Release'),
             onSelected: (f) => f(),
@@ -953,14 +972,14 @@ class _SessionBar extends StatelessWidget {
                 children: [
                   const Icon(Icons.outbox_outlined, size: 16),
                   if (!compact) ...[const SizedBox(width: 4), Text(tr('Release'))],
-                  const Icon(Icons.arrow_drop_down, size: 16),
+                  const Icon(Icons.expand_more_rounded, size: 16),
                 ],
               ),
             ),
           ),
           GlassDropdownButton<VoidCallback>(
             tooltip: tr('More'),
-            icon: const Icon(Icons.more_vert, size: 18),
+            icon: const Icon(Icons.more_horiz_rounded, size: 18),
             onSelected: (f) => f(),
             items: sessionMenuItems(context, app, x),
           ),
@@ -1017,7 +1036,7 @@ List<Widget> _banners(BuildContext context, AppController app) {
         ],
       ),
     );
-    return onTap == null ? w : InkWell(onTap: onTap, child: w);
+    return onTap == null ? w : HoverInk(onTap: onTap, child: w);
   }
 
   return [
