@@ -18,6 +18,7 @@ import 'files.dart';
 import 'panels.dart';
 import 'refs.dart';
 import 'terminal.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 class Shell extends StatefulWidget {
@@ -48,6 +49,28 @@ class _ShellState extends State<Shell> {
     _rightOpen = p.getBool('rightOpen') ?? true;
   }
 
+  bool _homeTourAsked = false, _sessionTourAsked = false;
+
+  /// First visit: the main window's tour, then the session tour the first time one is open
+  void _maybeTours() {
+    if (app.tourRequested) {
+      app.tourRequested = false;
+      _homeTourAsked = _sessionTourAsked = false;
+    }
+    if (!_homeTourAsked) {
+      _homeTourAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showTourIfNeeded(context, app, 'home', Tours.home());
+      });
+    } else if (!_sessionTourAsked && app.state?.session != null) {
+      _sessionTourAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Future.delayed(const Duration(milliseconds: 600));
+        if (mounted) showTourIfNeeded(context, app, 'session', Tours.session());
+      });
+    }
+  }
+
   void _toggle(bool left, bool narrow) {
     if (narrow) {
       left ? _scaffold.currentState?.openDrawer() : _scaffold.currentState?.openEndDrawer();
@@ -59,6 +82,7 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    _maybeTours();
     final width = MediaQuery.sizeOf(context).width;
     final narrow = width < 900;
     final s = app.state;
@@ -220,7 +244,7 @@ class _TopBar extends StatelessWidget {
             Text(tr('{n} online', {'n': online}), style: TextStyle(fontSize: 12, color: theme.hintColor)),
             const SizedBox(width: 12),
           ],
-          if (!narrow) PlanMeter(app: app),
+          if (!narrow) KeyedSubtree(key: TourKeys.planMeter, child: PlanMeter(app: app)),
           const SizedBox(width: 6),
           Tooltip(
             message: tr('Broker status'),
@@ -248,6 +272,8 @@ class _TopBar extends StatelessWidget {
               onPressed: () => backendLogDialog(context, app),
             ),
           IconButton(
+            key: TourKeys.settings,
+
             tooltip: tr('Settings'),
             icon: const Icon(Icons.settings_outlined, size: 18),
             onPressed: () => appSettingsDialog(context, app),
@@ -306,6 +332,7 @@ class _LeftPane extends StatelessWidget {
       ),
     );
     return Container(
+      key: TourKeys.sidebar,
       color: theme.colorScheme.surfaceContainerLowest,
       child: Column(
         children: [
@@ -613,6 +640,7 @@ class _RightPane extends StatelessWidget {
       ),
     );
     return Container(
+      key: TourKeys.preview,
       color: theme.colorScheme.surfaceContainerLowest,
       child: Column(
         children: [
@@ -675,6 +703,7 @@ class _Welcome extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             FilledButton.icon(
+              key: TourKeys.newTeam,
               onPressed: () => newTeamDialog(context, app),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: Text(tr('New Team')),
@@ -744,9 +773,10 @@ class _Center extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SessionBar(app: app),
+        KeyedSubtree(key: TourKeys.sessionBar, child: _SessionBar(app: app)),
         ..._banners(context, app),
         Container(
+          key: TourKeys.tabs,
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: theme.dividerColor)),
           ),

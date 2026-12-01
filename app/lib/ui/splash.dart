@@ -27,6 +27,9 @@ class LaunchSplash extends StatefulWidget {
   final Duration outro;
   final Duration maxHold;
 
+  /// True once the splash has lifted (tours wait for it)
+  static final ValueNotifier<bool> finished = ValueNotifier(false);
+
   @override
   State<LaunchSplash> createState() => _LaunchSplashState();
 }
@@ -47,6 +50,7 @@ class _LaunchSplashState extends State<LaunchSplash> with TickerProviderStateMix
       if (s == AnimationStatus.completed && mounted) {
         _holdLimit?.cancel();
         setState(() => _done = true);
+        LaunchSplash.finished.value = true;
       }
     });
     _holdLimit = Timer(widget.intro + widget.maxHold, () {

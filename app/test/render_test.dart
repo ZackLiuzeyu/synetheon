@@ -18,6 +18,7 @@ import 'package:multiagents_app/core/i18n.dart';
 import 'package:multiagents_app/core/models.dart';
 import 'package:multiagents_app/main.dart';
 import 'package:multiagents_app/ui/dialogs.dart';
+import 'package:multiagents_app/ui/tour.dart';
 import 'package:multiagents_app/ui/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -181,7 +182,7 @@ void main() {
   });
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({'lang': 'zh'});
+    SharedPreferences.setMockInitialValues({'lang': 'zh', 'tour_shown_home': true, 'tour_shown_session': true, if (Platform.environment['MA_TOUR'] != null) 'tour_shown_home': false});
     app = AppController(await SharedPreferences.getInstance());
     final path = Platform.environment['MA_STATE'];
     final raw = path != null ? jsonDecode(File(path).readAsStringSync()) as Map : _sample;
@@ -219,15 +220,19 @@ void main() {
     }
   });
 
-  Future<void> shot(WidgetTester tester, String name, {Size size = const Size(1440, 900)}) async {
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+  Future<void> shot(WidgetTester tester, String name, {Size size = const Size(1440, 900), bool settle = true}) async {
+    if (settle) {
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    } else {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     // Asset images decode asynchronously: wait for them so they show in the picture
     await tester.runAsync(() async {
       for (final e in find.byType(Image).evaluate()) {
         await precacheImage((e.widget as Image).image, e);
       }
     });
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle(); else await tester.pump();
     final e = tester.takeException();
     if (e != null) fail(e is FlutterError ? e.toStringDeep() : '$e');
     if (out == null) return;
@@ -311,6 +316,33 @@ void main() {
     }
     await shot(tester, 'dropdown_open');
   });
+
+  for (final dark in [false, true]) {
+    testWidgets('tour ${dark ? 'dark' : 'light'}', (tester) async {
+      if (dark) app.setTheme(ThemeMode.dark);
+      app.state = DashboardState({..._sample, 'sessionId': null, 'session': null});
+      await boot(tester, const Size(1440, 900));
+      // Frame by frame: an animation's first frame starts it, the next ones move it
+      Future<void> frames(int ms) async {
+        for (var t = 0; t < ms; t += 50) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+      await frames(4000);
+      final ctx = tester.element(find.byType(Scaffold).first);
+      final done = showTourIfNeeded(ctx, app, 'home', Tours.home(), force: true);
+      await frames(1500);
+      await shot(tester, 'tour_1_${dark ? 'dark' : 'light'}', settle: false);
+      for (var k = 0; k < 2; k++) {
+        await tester.tap(find.text(tr('Next')));
+        await frames(700);
+      }
+      await shot(tester, 'tour_3_${dark ? 'dark' : 'light'}', settle: false);
+      await tester.tap(find.text(tr('Skip')));
+      await frames(600);
+      await done;
+    });
+  }
 
   testWidgets('dark agents', (tester) async {
     app.setTheme(ThemeMode.dark);

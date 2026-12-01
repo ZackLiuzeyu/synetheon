@@ -37,12 +37,37 @@ class AppColors {
       borderColorByColor(primaryByDark(_dark(c, isDark)), _dark(c, isDark));
 }
 
-/// Serif for titles and the name (宋体 / 思源宋体), the UI sans for everything else.
+/// The app's typeface: Songti by default, switchable in Settings (黑体, 楷体, 仿宋…). Titles use the
+/// same family, set larger and letter-spaced.
+class AppFont {
+  const AppFont(this.id, this.label, this.family, this.fallback);
+  final String id, label;
+  final String family;
+  final List<String> fallback;
+}
+
 class AppFonts {
   AppFonts._();
-  static const String serif = 'Songti SC';
-  static const List<String> serifFallback = ['STSong', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC', 'SimSun', 'Georgia', 'serif'];
-  static const TextStyle title = TextStyle(fontFamily: serif, fontFamilyFallback: serifFallback, fontWeight: FontWeight.w600, letterSpacing: 0.6);
+  static const _serif = ['STSong', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC', 'SimSun', 'Georgia', 'serif'];
+  static const _sans = ['Heiti SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'];
+  static const choices = [
+    AppFont('songti', 'Songti (宋体)', 'Songti SC', _serif),
+    AppFont('heiti', 'Heiti (黑体)', 'PingFang SC', _sans),
+    AppFont('kaiti', 'Kaiti (楷体)', 'Kaiti SC', ['STKaiti', 'KaiTi', ..._serif]),
+    AppFont('fangsong', 'Fangsong (仿宋)', 'STFangsong', ['FangSong', ..._serif]),
+    AppFont('yuanti', 'Yuanti (圆体)', 'Yuanti SC', _sans),
+    AppFont('lanting', 'Lantinghei (兰亭黑)', 'Lantinghei SC', _sans),
+    AppFont('libian', 'Libian (隶变)', 'Libian SC', _serif),
+    AppFont('weibei', 'Weibei (魏碑)', 'Weibei SC', _serif),
+    AppFont('xingkai', 'Xingkai (行楷)', 'Xingkai SC', _serif),
+    AppFont('hannotate', 'Hannotate (手札)', 'Hannotate SC', _sans),
+  ];
+  static AppFont current = choices.first;
+  static void use(String? id) => current = choices.firstWhere((f) => f.id == id, orElse: () => choices.first);
+
+  static String get serif => current.family;
+  static List<String> get serifFallback => current.fallback;
+  static TextStyle get title => TextStyle(fontFamily: current.family, fontFamilyFallback: current.fallback, fontWeight: FontWeight.w600, letterSpacing: 0.6);
 }
 
 class AppRadius {
@@ -120,6 +145,31 @@ class AppButtons {
       textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: 0.6),
     ),
   ).copyWith(overlayColor: _wash(_gold));
+
+  static Color onSend(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? AppColors.ink : AppColors.ivory;
+
+  /// The chat's send button: brand fill, contrasting arrow, a soft disabled look that still reads
+  static ButtonStyle sendButton(BuildContext c) {
+    final dark = Theme.of(c).brightness == Brightness.dark;
+    final fill = AppColors.primaryByDark(dark);
+    final on = onSend(c);
+    return IconButton.styleFrom(
+      minimumSize: const Size(44, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+      splashFactory: NoSplash.splashFactory,
+    ).copyWith(
+      backgroundColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return fill.withValues(alpha: 0.35);
+        if (s.contains(WidgetState.pressed)) return Color.lerp(fill, Colors.black, 0.18);
+        if (s.contains(WidgetState.hovered)) return Color.lerp(fill, Colors.white, 0.12);
+        return fill;
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? on.withValues(alpha: 0.7) : on),
+      iconColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? on.withValues(alpha: 0.7) : on),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+    );
+  }
 
   /// Cinnabar for destructive confirmations
   static ButtonStyle filledDanger() => filled(AppColors.danger);

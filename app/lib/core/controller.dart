@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
+import '../ui/style.dart';
 import 'backend.dart';
 import 'i18n.dart';
 import 'models.dart';
@@ -36,6 +37,9 @@ class AppController extends ChangeNotifier {
   /// The top bar shows the plan usage of every logged-in CLI (Settings can hide it)
   bool planMeterOn = true;
 
+  /// Settings asked to replay the tutorial: the shell plays it on its next build
+  bool tourRequested = false;
+
   // --- Settings (persisted) ---
   ConnMode mode = ConnMode.local;
   String remoteUrl = 'http://127.0.0.1:7900';
@@ -58,6 +62,7 @@ class AppController extends ChangeNotifier {
     showSystem = prefs.getBool('showSystem') ?? false;
     notificationsOn = prefs.getBool('notifications') ?? true;
     planMeterOn = prefs.getBool('planMeter') ?? true;
+    AppFonts.use(prefs.getString('font'));
     liveExpanded = prefs.getBool('liveExpanded') ?? true;
   }
 
@@ -98,6 +103,12 @@ class AppController extends ChangeNotifier {
   void setNotifications(bool on) {
     notificationsOn = on;
     prefs.setBool('notifications', on);
+    notifyListeners();
+  }
+
+  void setFont(String id) {
+    AppFonts.use(id);
+    prefs.setString('font', id);
     notifyListeners();
   }
 

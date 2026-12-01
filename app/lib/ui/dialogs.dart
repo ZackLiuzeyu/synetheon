@@ -10,6 +10,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/templates.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 import 'clis_dialog.dart';
@@ -2103,6 +2104,27 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
           ],
           selected: {app.themeMode},
           onSelectionChanged: (s) => update(() => app.setTheme(s.first)),
+        ),
+        sectionLabel(ctx, 'Tutorial'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.school_outlined, size: 16),
+            label: Text(tr('Replay the tutorial')),
+            onPressed: () async {
+              await resetTours(app);
+              if (!ctx.mounted) return;
+              Navigator.of(ctx).pop();
+              app.tourRequested = true;
+              app.refresh();
+            },
+          ),
+        ),
+        sectionLabel(ctx, 'Typeface'),
+        Pick<String>(
+          value: AppFonts.current.id,
+          items: [for (final f in AppFonts.choices) (f.id, tr(f.label))],
+          onChanged: (v) => update(() => app.setFont(v ?? 'songti')),
         ),
         const SizedBox(height: 10),
         CheckboxListTile(

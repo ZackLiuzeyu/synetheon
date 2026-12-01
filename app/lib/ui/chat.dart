@@ -8,6 +8,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 class ChatSender {
@@ -617,6 +618,7 @@ class _ComposerState extends State<Composer> {
     final archived = s.session?.status == 'archived';
 
     return Container(
+      key: TourKeys.composer,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Container(
         decoration: BoxDecoration(
@@ -724,12 +726,14 @@ class _ComposerState extends State<Composer> {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(8),
+                  // Ink-blue with an ivory arrow by day, gold with an ink arrow at night; never dark on dark
                   child: IconButton.filled(
                     tooltip: tr('Send'),
                     onPressed: archived || _sending ? null : _send,
+                    style: AppButtons.sendButton(context),
                     icon: _sending
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send_outlined, size: 18),
+                        ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppButtons.onSend(context)))
+                        : const Icon(Icons.send_rounded, size: 18),
                   ),
                 ),
               ],
