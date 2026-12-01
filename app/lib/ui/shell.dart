@@ -53,12 +53,14 @@ class _ShellState extends State<Shell> {
   }
 
   bool _homeTourAsked = false, _sessionTourAsked = false;
+  String? _lastTourTab;
 
   /// First visit: the main window's tour, then the session tour the first time one is open
   void _maybeTours() {
     if (app.tourRequested) {
       app.tourRequested = false;
       _homeTourAsked = _sessionTourAsked = false;
+      _lastTourTab = null;
     }
     if (!_homeTourAsked) {
       _homeTourAsked = true;
@@ -74,9 +76,20 @@ class _ShellState extends State<Shell> {
       });
     } else if (!_sessionTourAsked && app.state?.session != null) {
       _sessionTourAsked = true;
+      _lastTourTab = app.activeTab;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await Future.delayed(const Duration(milliseconds: 600));
-        if (mounted) showTourIfNeeded(context, app, 'session', Tours.session());
+        if (!mounted) return;
+        await showTourIfNeeded(context, app, 'session', Tours.session());
+        // …then the tab that is open
+        if (mounted) await showTourIfNeeded(context, app, 'tab_${app.activeTab}', Tours.tab(app.activeTab));
+      });
+    } else if (_sessionTourAsked && app.state?.session != null && app.activeTab != _lastTourTab) {
+      // Each tab explains its own controls the first time it is opened
+      final tab = _lastTourTab = app.activeTab;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (mounted && app.activeTab == tab) showTourIfNeeded(context, app, 'tab_$tab', Tours.tab(tab));
       });
     }
   }

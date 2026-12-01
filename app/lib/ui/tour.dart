@@ -24,6 +24,28 @@ class TourKeys {
   static final sessionBar = GlobalKey(debugLabel: 'tour-session-bar');
   static final tabs = GlobalKey(debugLabel: 'tour-tabs');
   static final composer = GlobalKey(debugLabel: 'tour-composer');
+  // Chat
+  static final chatToolbar = GlobalKey(debugLabel: 'tour-chat-toolbar');
+  static final chatList = GlobalKey(debugLabel: 'tour-chat-list');
+  static final chatTo = GlobalKey(debugLabel: 'tour-chat-to');
+  static final chatQuick = GlobalKey(debugLabel: 'tour-chat-quick');
+  static final chatInput = GlobalKey(debugLabel: 'tour-chat-input');
+  static final chatSend = GlobalKey(debugLabel: 'tour-chat-send');
+  // Activity
+  static final actFilters = GlobalKey(debugLabel: 'tour-act-filters');
+  static final actSettings = GlobalKey(debugLabel: 'tour-act-settings');
+  static final actApprovals = GlobalKey(debugLabel: 'tour-act-approvals');
+  static final actList = GlobalKey(debugLabel: 'tour-act-list');
+  // Changes
+  static final chgShowing = GlobalKey(debugLabel: 'tour-chg-showing');
+  static final chgBranch = GlobalKey(debugLabel: 'tour-chg-branch');
+  static final chgPr = GlobalKey(debugLabel: 'tour-chg-pr');
+  static final chgList = GlobalKey(debugLabel: 'tour-chg-list');
+  static final chgCommit = GlobalKey(debugLabel: 'tour-chg-commit');
+  // Terminal
+  static final termNew = GlobalKey(debugLabel: 'tour-term-new');
+  static final termTabs = GlobalKey(debugLabel: 'tour-term-tabs');
+  static final termBody = GlobalKey(debugLabel: 'tour-term-body');
 }
 
 class TourStep {
@@ -90,23 +112,75 @@ class Tours {
       body: tr('Write to everyone or to one agent. When a decision is yours — a topic, a plan, a final draft — they ask here and wait for your answer.'),
     ),
   ];
+
+  /// The tour of one tab of a session, the first time it is opened.
+  static List<TourStep> tab(String tab) => switch (tab) {
+    'chat' => [
+      TourStep(target: TourKeys.chatList, icon: Icons.forum_outlined, title: tr('The team talks here'),
+          body: tr('Every message between the agents and you, newest at the bottom. Who wrote it and to whom is above each message; a coloured tag says what kind it is (task, review, feedback, done…). File names are links: click one to open it in the preview.')),
+      TourStep(target: TourKeys.chatToolbar, icon: Icons.filter_list_rounded, title: tr('Filter the conversation'),
+          body: tr('“System messages” adds what the orchestrator says (an agent paused, a plan ran out…). The menu shows only what one agent sent or received; the count on the right is what is shown.')),
+      TourStep(target: TourKeys.chatTo, icon: Icons.alternate_email_rounded, title: tr('Choose who reads it'),
+          body: tr('Everyone, or one agent. With one agent chosen, “Interrupt” appears: tick it to stop what that agent is doing so it answers you first.')),
+      TourStep(target: TourKeys.chatQuick, icon: Icons.bolt_rounded, title: tr('Quick messages'),
+          body: tr('Ready-made instructions you send often — report progress, wrap up, explain your plan — one click each.')),
+      TourStep(target: TourKeys.chatInput, icon: Icons.edit_outlined, title: tr('Write your message'),
+          body: tr('Enter sends, Shift+Enter starts a new line. Mention a file by its name and the agents open it. When the team waits for your decision, answer here.')),
+      TourStep(target: TourKeys.chatSend, icon: Icons.send_rounded, title: tr('Send'),
+          body: tr('Or press Enter. An agent busy with a step reads your message as soon as the step ends (at once with Interrupt).')),
+    ],
+    'activity' => [
+      TourStep(target: TourKeys.actApprovals, icon: Icons.verified_user_outlined, title: tr('Approvals wait here'),
+          body: tr('When an agent wants to do something outside its permissions — a command outside the project, a network call — a card appears here: Allow once, Always allow that kind, or Deny. Unanswered ones remind you after 10 minutes.')),
+      TourStep(target: TourKeys.actFilters, icon: Icons.tune_rounded, title: tr('Choose what to see'),
+          body: tr('One agent or all of them. “Team messages” adds their chat tool calls; “Thinking” shows their reasoning between steps. The number is how many steps are shown.')),
+      TourStep(target: TourKeys.actSettings, icon: Icons.settings_outlined, title: tr('Agent settings'),
+          body: tr('Model, reasoning effort, how much the agent may do without asking (approval mode) and its token limit — for the agent chosen on the left.')),
+      TourStep(target: TourKeys.actList, icon: Icons.timeline_rounded, title: tr('Every step, as it happens'),
+          body: tr('Each read, edit, command and search with its result. Click a step to open it: edits show their diff, commands their output. Text can be selected and copied. When you scroll up, a button brings you back to the newest step.')),
+    ],
+    'changes' => [
+      TourStep(target: TourKeys.chgShowing, icon: Icons.call_split_rounded, title: tr('Whose changes'),
+          body: tr('The project folder, or the private workspace of an agent working on its own copy. “Merge into main folder” brings that agent\'s finished work into the project.')),
+      TourStep(target: TourKeys.chgBranch, icon: Icons.account_tree_outlined, title: tr('Branches'),
+          body: tr('The git branch you are on. Switch, create a branch for an experiment, or push it to GitHub.')),
+      TourStep(target: TourKeys.chgPr, icon: Icons.merge_rounded, title: tr('Pull request'),
+          body: tr('Turn the branch into a GitHub pull request (needs the GitHub CLI, gh). Once open, this shows its number and state.')),
+      TourStep(target: TourKeys.chgList, icon: Icons.difference_outlined, title: tr('Changed files'),
+          body: tr('Every file changed since the last commit, with lines added and removed. Click one to see its diff in the preview (pictures and PDFs are shown as they are now). Tick the ones to keep or discard.')),
+      TourStep(target: TourKeys.chgCommit, icon: Icons.save_outlined, title: tr('Keep or discard'),
+          body: tr('Write what changed and Commit to keep the ticked files as a version you can return to. Discard returns them to the last commit — new files are deleted; it cannot be undone.')),
+    ],
+    'terminal' => [
+      TourStep(target: TourKeys.termNew, icon: Icons.add_rounded, title: tr('Open a terminal'),
+          body: tr('A shell in the project folder — or in an agent\'s own workspace, from the menu. It runs with your own rights, outside the agents\' sandbox: install packages, run scripts, check results.')),
+      TourStep(target: TourKeys.termTabs, icon: Icons.tab_outlined, title: tr('Several at once'),
+          body: tr('Each terminal has a tab; switching tabs keeps them running. × closes one.')),
+      TourStep(target: TourKeys.termBody, icon: Icons.terminal_outlined, title: tr('Type as usual'),
+          body: tr('A real terminal: colours, history, Ctrl C. Select text to copy it. It keeps running while you look at other tabs, and works from a phone or the web view too.')),
+    ],
+    _ => const [],
+  };
 }
 
 String _prefKey(String feature) => 'tour_shown_$feature';
 
 /// Forget which tours were seen, so each shows again on its screen.
 Future<void> resetTours(AppController app) async {
-  for (final f in ['home', 'session']) {
-    await app.prefs.remove(_prefKey(f));
+  for (final k in app.prefs.getKeys().where((k) => k.startsWith('tour_shown_')).toList()) {
+    await app.prefs.remove(k);
   }
 }
 
 String? _activeTour;
 
+/// Tours start by themselves on first visits (tests turn this off and force the ones they show)
+bool toursAuto = true;
+
 /// Show a tour once (or again with [force]); waits for the launch animation and a settled layout.
 Future<void> showTourIfNeeded(BuildContext context, AppController app, String feature, List<TourStep> steps, {bool force = false}) async {
   if (steps.isEmpty || _activeTour != null) return;
-  if (!force && (app.prefs.getBool(_prefKey(feature)) ?? false)) return;
+  if (!force && (!toursAuto || (app.prefs.getBool(_prefKey(feature)) ?? false))) return;
   _activeTour = feature;
   try {
     while (!LaunchSplash.finished.value || setupOpen.value) {

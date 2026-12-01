@@ -212,7 +212,7 @@ class _ChatPanelState extends State<ChatPanel> {
 
     return Column(
       children: [
-        _ChatToolbar(app: app, count: items.length),
+        KeyedSubtree(key: TourKeys.chatToolbar, child: _ChatToolbar(app: app, count: items.length)),
         Expanded(
           child: Stack(
             children: [
@@ -220,7 +220,7 @@ class _ChatPanelState extends State<ChatPanel> {
                 EmptyNote(tr('No messages yet. Say something to the team below.'))
               else
                 SelectionArea(
-                  child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: rows),
+                  child: ListView(key: TourKeys.chatList, controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: rows),
                 ),
               if (_showJump)
                 Positioned(
@@ -638,6 +638,7 @@ class _ComposerState extends State<Composer> {
                     flex: 2,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 200),
+                      key: TourKeys.chatTo,
                       child: Pick<String>(
                         value: target == null ? 'all' : '${target.id}',
                         items: [
@@ -669,6 +670,7 @@ class _ComposerState extends State<Composer> {
                     ),
                   const Spacer(),
                   GlassDropdownButton<String>(
+                    key: TourKeys.chatQuick,
                     tooltip: tr('Quick messages'),
                     dropdownWidth: 260,
                     onSelected: (t) {
@@ -706,6 +708,7 @@ class _ComposerState extends State<Composer> {
                         );
                       },
                     },
+                    key: TourKeys.chatInput,
                     child: TextField(
                       controller: _text,
                       focusNode: app.composerFocus,
@@ -727,6 +730,7 @@ class _ComposerState extends State<Composer> {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   // Ink-blue with an ivory arrow by day, gold with an ink arrow at night; never dark on dark
+                  key: TourKeys.chatSend,
                   child: IconButton.filled(
                     tooltip: tr('Send'),
                     onPressed: archived || _sending ? null : _send,

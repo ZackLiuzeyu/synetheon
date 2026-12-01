@@ -9,6 +9,7 @@ import '../core/models.dart';
 import 'activity.dart' show DiffView, unifiedDiff;
 import 'agents.dart' show mergeWorkspaceAction;
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 class ChangedFile {
@@ -93,6 +94,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
         : Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
             child: Row(
+                key: TourKeys.chgShowing,
               children: [
                 Text(tr('Showing'), style: TextStyle(fontSize: 12.5, color: theme.hintColor)),
                 const SizedBox(width: 8),
@@ -165,7 +167,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
       child: Row(
         children: [
           Flexible(
-            child: BranchMenu(app: app, fallback: g['branch'] as String?),
+            child: KeyedSubtree(key: TourKeys.chgBranch, child: BranchMenu(app: app, fallback: g['branch'] as String?)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -175,7 +177,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
               style: TextStyle(fontSize: 12.5, color: theme.hintColor),
             ),
           ),
-          PrButton(app: app, compact: MediaQuery.sizeOf(context).width < 700),
+          KeyedSubtree(key: TourKeys.chgPr, child: PrButton(app: app, compact: MediaQuery.sizeOf(context).width < 700)),
           IconButton(
             tooltip: tr('Refresh'),
             icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -198,6 +200,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
     }
 
     final list = ListView(
+      key: TourKeys.chgList,
       children: [
         CheckboxListTile(
           dense: true,
@@ -261,6 +264,7 @@ class _ChangesPanelState extends State<ChangesPanel> {
         border: Border(top: BorderSide(color: theme.dividerColor)),
       ),
       child: Column(
+          key: TourKeys.chgCommit,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(controller: _message, minLines: 1, maxLines: 4, decoration: dec('Commit message')),

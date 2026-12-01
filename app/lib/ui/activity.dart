@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import 'dialogs.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 const _stepIcon = {'thinking': '💭', 'tool_call': '🔧', 'command': '〉', 'file_change': '✎', 'approval': '✋', 'status': '•', 'error': '⚠'};
@@ -398,6 +399,7 @@ class _ActivityPanelState extends State<ActivityPanel> {
             border: Border(bottom: BorderSide(color: theme.dividerColor)),
           ),
           child: Wrap(
+            key: TourKeys.actFilters,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 4,
             children: [
@@ -423,6 +425,7 @@ class _ActivityPanelState extends State<ActivityPanel> {
               ),
               const SizedBox(width: 8),
               OutlinedButton(
+                key: TourKeys.actSettings,
                 onPressed: () {
                   final slot = s.slotById(filter) ?? (s.liveSlots.isNotEmpty ? s.liveSlots.first : null);
                   final sid = app.requireSid();
@@ -434,14 +437,15 @@ class _ActivityPanelState extends State<ActivityPanel> {
             ],
           ),
         ),
-        ApprovalCards(app: app),
+        KeyedSubtree(key: TourKeys.actApprovals, child: ApprovalCards(app: app)),
         Expanded(
           child: Stack(
+            key: TourKeys.actList,
             children: [
               if (entries.isEmpty)
                 EmptyNote(
                   '${tr('No activity yet. Steps appear here as agents think, read, edit and run commands.')}\n\n'
-                  '${tr('Claude and Codex agents launched by multiagents report every step; Gemini reports its tool calls.')}',
+                  '${tr('Claude and Codex agents report every step; Gemini reports its tool calls.')}',
                 )
               else
                 SelectionArea(

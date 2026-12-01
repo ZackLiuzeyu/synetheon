@@ -4,6 +4,7 @@ import 'package:xterm/xterm.dart';
 
 import '../core/controller.dart';
 import '../core/i18n.dart';
+import 'tour.dart';
 import 'widgets.dart';
 
 const _darkTheme = TerminalThemes.defaultTheme;
@@ -81,7 +82,7 @@ class TerminalPanel extends StatelessWidget {
     if (terms.isEmpty) {
       return EmptyNote(
         tr('A shell in the project folder (or an agent\'s workspace), with your own rights — outside the project sandbox.'),
-        action: newButton(big: true),
+        action: KeyedSubtree(key: TourKeys.termNew, child: newButton(big: true)),
       );
     }
     final active = terms[app.activeTerminal.clamp(0, terms.length - 1)];
@@ -98,6 +99,7 @@ class TerminalPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: ListView(
+                  key: TourKeys.termTabs,
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (var i = 0; i < terms.length; i++)
@@ -110,7 +112,7 @@ class TerminalPanel extends StatelessWidget {
                           padding: const EdgeInsets.only(left: 12, right: 2),
                           decoration: BoxDecoration(
                             border: Border(
-                              bottom: BorderSide(color: terms[i] == active ? theme.colorScheme.primary : Colors.transparent, width: 2),
+                              bottom: BorderSide(color: terms[i] == active ? AppColors.accent(context) : Colors.transparent, width: 2),
                             ),
                           ),
                           child: Row(
@@ -134,12 +136,13 @@ class TerminalPanel extends StatelessWidget {
                   ],
                 ),
               ),
-              newButton(),
+              KeyedSubtree(key: TourKeys.termNew, child: newButton()),
             ],
           ),
         ),
         Expanded(
           child: Container(
+            key: TourKeys.termBody,
             color: dark ? _darkTheme.background : _lightTheme.background,
             padding: const EdgeInsets.fromLTRB(8, 6, 4, 4),
             child: TerminalView(

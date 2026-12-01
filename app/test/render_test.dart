@@ -192,6 +192,7 @@ void main() {
     final root = Platform.environment['FLUTTER_ROOT'] ?? '/Users/liuzeyu/development/flutter';
     await _font('MaterialIcons', '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
     await I18n.load();
+    toursAuto = false;
   });
 
   setUp(() async {
@@ -384,6 +385,30 @@ void main() {
       }
       await tester.tap(find.text(tr('Enter Synetheon')).last);
       await tester.pumpAndSettle();
+      await done;
+    });
+  }
+
+  for (final tab in ['chat', 'activity', 'changes', 'terminal']) {
+    testWidgets('tab tour $tab', (tester) async {
+      await boot(tester, const Size(1440, 900));
+      app.setTab(tab);
+      Future<void> frames(int ms) async {
+        for (var t = 0; t < ms; t += 50) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+      await frames(4000);
+      final done = showTourIfNeeded(tester.element(find.byType(Scaffold).first), app, 'tab_$tab', Tours.tab(tab), force: true);
+      await frames(1500);
+      await shot(tester, 'tabtour_${tab}_1', settle: false);
+      if (find.text(tr('Next')).evaluate().isNotEmpty) {
+        await tester.tap(find.text(tr('Next')));
+        await frames(700);
+        await shot(tester, 'tabtour_${tab}_2', settle: false);
+      }
+      await tester.tap(find.text(tr('Skip')));
+      await frames(600);
       await done;
     });
   }
