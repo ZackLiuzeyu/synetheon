@@ -241,7 +241,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           // The same glyph as the right toggle, mirrored: one panel on each side
-          IconButton(tooltip: tr('Sessions and files'), icon: Transform.flip(flipX: true, child: const Icon(Icons.view_sidebar_outlined, size: 18)), onPressed: onLeft),
+          IconButton(tooltip: '${tr('Sessions and files')} (${shortcutLabel('B')})', icon: Transform.flip(flipX: true, child: const Icon(Icons.view_sidebar_outlined, size: 18)), onPressed: onLeft),
           Image.asset('assets/logo.png', width: 24, height: 24, filterQuality: FilterQuality.medium),
           const SizedBox(width: 8),
           if (!narrow) Text(tr('Synetheon'), style: AppFonts.title.copyWith(fontSize: 17, letterSpacing: 2, color: theme.colorScheme.onSurface)),
@@ -301,7 +301,7 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(Icons.settings_outlined, size: 18),
             onPressed: () => appSettingsDialog(context, app),
           ),
-          IconButton(tooltip: tr('Toggle preview (Ctrl+J)'), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onRight),
+          IconButton(tooltip: tr('Toggle preview ({key})', {'key': shortcutLabel('J')}), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onRight),
         ],
       ),
     );
@@ -807,7 +807,7 @@ class _Center extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final t in kTabs)
+                for (final t in visibleTabs)
                   HoverInk(
                     onTap: () => app.setTab(t),
                     child: Container(

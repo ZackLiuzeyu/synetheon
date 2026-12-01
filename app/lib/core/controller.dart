@@ -24,6 +24,12 @@ enum WsStatus { connecting, live, reconnecting }
 
 const kTabs = ['chat', 'activity', 'changes', 'terminal', 'agents', 'plan', 'reviews', 'knowledge', 'files', 'stats'];
 
+/// The built-in terminal needs a POSIX pseudo-terminal: not on a Windows backend (yet)
+bool get terminalAvailable => kIsWeb || defaultTargetPlatform != TargetPlatform.windows;
+
+/// The tabs this platform shows
+List<String> get visibleTabs => [for (final t in kTabs) if (t != 'terminal' || terminalAvailable) t];
+
 class AppController extends ChangeNotifier {
   AppController(this.prefs) {
     backend.onChange = notifyListeners;

@@ -64,6 +64,7 @@ jobs:
           b=$(curl -fsS http://127.0.0.1:7900/api/broker); echo "$b"
           echo "$b" | grep -q '"alive":true' || { echo "broker is not alive"; exit 1; }
           curl -fsS http://127.0.0.1:7900/ | head -c 300; echo
+          curl -fsS http://127.0.0.1:7900/app/ | grep -q "<html" || { echo "web version not served"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: synetheon-linux-x64
@@ -90,8 +91,14 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Package
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Package (zip, installer, msix)
         shell: pwsh
+        env:
+          # Optional: a code-signing certificate (base64 .pfx); without it the MSIX gets a test certificate
+          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: |
           $env:BUN = (Get-Command bun).Source
           ./scripts/build_windows.ps1
@@ -113,8 +120,15 @@ jobs:
           }
           Write-Host $b
           if ($b -notmatch '"alive":true') { Write-Host "broker is not alive"; exit 1 }
+          $w = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7900/app/).Content
+          if ($w -notmatch '<html') { Write-Host "web version not served"; exit 1 }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
           name: synetheon-windows-x64
-          path: dist/synetheon-windows-x64.zip
+          path: |
+            dist/synetheon-windows-x64.zip
+            dist/Synetheon-Setup-*.exe
+            dist/Synetheon-*.msix
+            dist/Synetheon-test.cer
+          if-no-files-found: error

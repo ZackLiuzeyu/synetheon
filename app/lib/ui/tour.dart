@@ -293,8 +293,8 @@ Future<void> showTourIfNeeded(BuildContext context, AppController app, String fe
     }
     await Future.delayed(const Duration(milliseconds: 450));
     if (!context.mounted) return;
-    // Only the steps whose control is on screen now
-    final shown = steps.where((s) => _rectOf(s.target) != null).toList();
+    // Only the steps whose control exists (a control scrolled out of view is brought in first)
+    final shown = steps.where((s) => s.target.currentContext != null).toList();
     if (shown.isEmpty) return;
     await showGeneralDialog<void>(
       context: context,
@@ -309,6 +309,15 @@ Future<void> showTourIfNeeded(BuildContext context, AppController app, String fe
   } finally {
     _activeTour = null;
   }
+}
+
+/// Scroll the target into the middle of its scroll view, if it lives in one.
+Future<void> _reveal(GlobalKey key) async {
+  final ctx = key.currentContext;
+  if (ctx == null) return;
+  try {
+    await Scrollable.ensureVisible(ctx, alignment: 0.35, duration: const Duration(milliseconds: 320), curve: Curves.easeInOutCubic);
+  } catch (_) {}
 }
 
 Rect? _rectOf(GlobalKey key) {
@@ -341,13 +350,22 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
     super.dispose();
   }
 
-  void _go(int to) {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(widget.steps[_i].target));
+  }
+
+  Future<void> _go(int to) async {
     if (to < 0) return;
     if (to >= widget.steps.length) {
       Navigator.of(context).pop();
       return;
     }
     _from = _rectOf(widget.steps[_i].target);
+    // Bring the next control into view first, so the spotlight and the card are never off screen
+    await _reveal(widget.steps[to].target);
+    if (!mounted) return;
     setState(() => _i = to);
     _move.forward(from: 0);
   }
@@ -417,12 +435,17 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
       top = (target.center.dy - 110).clamp(edge, size.height - 260);
     } else {
       left = (target.center.dx - w / 2).clamp(edge, size.width - w - edge);
-      if (size.height - target.bottom > 240) {
+      const cardH = 250.0;
+      if (size.height - target.bottom > cardH + gap) {
         top = target.bottom + gap;
         pointer = _Pointer.up;
-      } else {
+      } else if (target.top > cardH + gap) {
         bottom = size.height - target.top + gap;
         pointer = _Pointer.down;
+      } else {
+        // No room above or below (a tall or clipped target): the card sits inside the window
+        top = (size.height - cardH - edge).clamp(edge, size.height);
+        pointer = _Pointer.up;
       }
     }
     final pointerAt = pointer == _Pointer.up || pointer == _Pointer.down

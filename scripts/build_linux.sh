@@ -29,6 +29,10 @@ rm -rf "$OUT"
 mkdir -p "$DIST"
 cp -a "$BUNDLE" "$OUT"
 
+echo "==> web version (served at /app/ by the backend)"
+(cd "$APP_SRC" && flutter build web --release --base-href /app/ --no-web-resources-cdn)
+cp -R "$APP_SRC/build/web" "$OUT/web"
+
 echo "==> embedding backend"
 rsync -a --delete \
   --exclude '.git' --exclude '.github' --exclude 'tests' --exclude '*.bak' --exclude '.multiagents' \

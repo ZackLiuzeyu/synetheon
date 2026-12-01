@@ -140,6 +140,9 @@ export function remoteBriefing(r: RemoteConfig): string {
     `- tools/lab.sh '<command>' runs in the project's copy there (${r.dir}); long jobs: tools/lab.sh 'nohup Rscript analysis/x.R > logs/x.log 2>&1 &', then tools/lab-wait.sh logs/x.log (repeat until it says the job ended) — never end your turn with a job still running, nobody will tell you when it finishes.`,
     "- Write scripts locally under analysis/ (kept in git), tools/lab-push.sh them, run them there; tools/lab-pull.sh brings results/, figures/ and logs/ back. Numbers and figures in the manuscript come from the pulled files.",
     "- Figure assembly (assemble_figure.R) and md2docx run locally. The connection drops now and then: the tools retry; if a command keeps failing, say so instead of working around it on this computer.",
+    ...(process.platform === "win32"
+      ? ["- On Windows these are bash scripts: run them as bash tools/lab.sh '<command>' (Git Bash, which Git for Windows installs)."]
+      : []),
     "- Some agents' own command sandbox cannot reach the server (e.g. \"Could not resolve hostname\"): such an agent reviews the pulled files locally and asks a teammate who can reach the server to run or pull what it needs (an independent recomputation goes to a teammate of another vendor).",
   ].join("\n");
 }

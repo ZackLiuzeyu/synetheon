@@ -1,6 +1,7 @@
 // Settings: one window, a section list on the left and its page on the right. Appearance applies
 // at once; the connection has its own "Save and reconnect".
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/controller.dart';
@@ -569,7 +570,7 @@ class _ConnectionState extends State<_Connection> {
                       ),
                     ],
                   ),
-                  hint: 'auto: Contents/Resources/backend → ../backend',
+                  hint: defaultTargetPlatform == TargetPlatform.macOS ? 'auto: Contents/Resources/backend → ../backend' : r'auto: the backend folder next to the program',
                 ),
               ],
               FieldRow('Access token', TextField(controller: token, obscureText: true, decoration: dec('optional'))),
@@ -584,7 +585,7 @@ class _ConnectionState extends State<_Connection> {
               value: lan,
               onChanged: (v) => setState(() => lan = v),
               title: Text(tr('Allow LAN access (phones, tablets)')),
-              subtitle: Text(tr("Requires an access token. Other devices connect to http://<this Mac's IP>:<port> with it.")),
+              subtitle: Text(tr("Requires an access token. Other devices connect to http://<this computer's IP>:<port> with it.")),
             ),
           ),
         if (proxy != null)

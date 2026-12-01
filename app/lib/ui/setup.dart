@@ -414,6 +414,8 @@ class _ToolPage extends StatelessWidget {
       step('Open a terminal', body: _terminalHint(), done: t.installed),
       if (t.installed)
         step('Installed', body: tr('{name} {version} is installed at {path}.', {'name': t.name, 'version': t.version ?? '', 'path': t.path ?? t.command}), done: true)
+      else if (t.install.isEmpty)
+        step('Install it', body: 'There is no one-line installer for this system — follow the official guide (link below). When it is installed, this page notices by itself.')
       else
         step('Paste this command and press Return', body: 'It downloads and installs the official program. When it finishes, come back here — this page notices by itself.', commands: t.install),
       if (t.agent && t.installed && t.loggedIn != true && test?.ok != true)

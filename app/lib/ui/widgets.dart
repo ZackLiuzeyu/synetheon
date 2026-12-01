@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -306,6 +307,10 @@ class HoverInk extends StatelessWidget {
     );
   }
 }
+
+/// A keyboard shortcut as this platform writes it: ⌘J on a Mac, Ctrl+J elsewhere.
+String shortcutLabel(String key) =>
+    !kIsWeb && (defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS) ? '⌘$key' : 'Ctrl+$key';
 
 class UsageBar extends StatelessWidget {
   const UsageBar(this.percent, {super.key});

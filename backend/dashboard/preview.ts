@@ -79,7 +79,8 @@ export function imagePng(abs: string, max = 2400): string {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
-  throw new Error(tries.length ? `Cannot convert this file to an image (${tries.join("; ")})` : "No image converter on this computer (install ImageMagick)");
+  const hint = process.platform === "win32" ? "winget install ImageMagick.ImageMagick" : process.platform === "darwin" ? "brew install imagemagick" : "sudo apt install imagemagick";
+  throw new Error(tries.length ? `Cannot convert this file to an image (${tries.join("; ")})` : `No image converter on this computer — install ImageMagick: ${hint}`);
 }
 
 // --- HTML views ---

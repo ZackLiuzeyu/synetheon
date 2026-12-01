@@ -417,6 +417,30 @@ void main() {
     });
   }
 
+  testWidgets('short window tour', (tester) async {
+    await boot(tester, const Size(1440, 650));
+    app.setTab('stats');
+    Future<void> frames(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    await frames(4000);
+    final done = showTourIfNeeded(tester.element(find.byType(Scaffold).first), app, 'tab_stats', Tours.tab('stats'), force: true);
+    await frames(1500);
+    await tester.tap(find.text(tr('Next')));
+    await frames(1500);
+    await shot(tester, 'short_stats_2', settle: false);
+    // The spotlit control and the whole card are inside the window
+    final box = TourKeys.useAgents.currentContext!.findRenderObject() as RenderBox;
+    final r = box.localToGlobal(Offset.zero) & box.size;
+    expect(r.top, lessThan(650));
+    expect(r.bottom, greaterThan(0));
+    await tester.tap(find.text(tr('Skip')));
+    await frames(600);
+    await done;
+  });
+
   testWidgets('dark agents', (tester) async {
     app.setTheme(ThemeMode.dark);
     await boot(tester, const Size(1440, 900));

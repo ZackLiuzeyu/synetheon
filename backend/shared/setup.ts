@@ -146,6 +146,26 @@ async function inspect(id: ToolId): Promise<SetupTool> {
   return t;
 }
 
+/**
+ * The install commands for this computer. A preset written for macOS/Linux shells (curl … | bash)
+ * is not shown on Windows — there the official guide is linked instead; tools that need uv say how
+ * to get uv first, in this OS's shell.
+ */
+export function installFor(p: CliProfile, platform: NodeJS.Platform = process.platform): string[] {
+  if (!p.install) return [];
+  const w = platform === "win32";
+  if (w && /\|\s*(ba|z)?sh\b|\bcurl\b/.test(p.install)) return [];
+  const lines: string[] = [];
+  if (/^uv\s/.test(p.install)) {
+    lines.push(w
+      ? '# uv first: powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
+      : "# uv first: curl -LsSf https://astral.sh/uv/install.sh | sh");
+  }
+  if (/^npm\s/.test(p.install)) lines.push("# needs Node.js (see the line at the top)");
+  lines.push(p.install);
+  return lines;
+}
+
 /** Another agent CLI (a profile): installed or not, its version; signing in is checked by the test. */
 async function inspectProfile(p: CliProfile): Promise<SetupTool> {
   const exe = whichCommand(p.command);
@@ -154,7 +174,7 @@ async function inspectProfile(p: CliProfile): Promise<SetupTool> {
     role: PROFILE_ROLE[p.id] ?? `${p.vendor ? `${p.vendor}'s` : "A"} command-line agent`,
     command: p.command, kind: "agent", installed: !!exe, path: exe, version: null,
     loggedIn: null, account: null,
-    install: p.install ? [p.install] : [],
+    install: installFor(p),
     login: [p.command],
     check: `${p.command} --version`, docs: p.docs ?? "",
   };
