@@ -47,7 +47,9 @@ Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [CustomMessages]
 en.AppTitle=Synetheon
+#if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl")
 zh.AppTitle=智谕 Synetheon
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

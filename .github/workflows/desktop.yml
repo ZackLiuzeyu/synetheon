@@ -61,7 +61,13 @@ jobs:
           done
           cat "$RUNNER_TEMP/app.log" | tail -40
           [ "$ok" = 1 ] || { echo "backend did not come up"; exit 1; }
-          b=$(curl -fsS http://127.0.0.1:7900/api/broker); echo "$b"
+          # The backend answers before its broker has started: give the broker time too
+          for i in $(seq 1 30); do
+            b=$(curl -fsS http://127.0.0.1:7900/api/broker)
+            echo "$b" | grep -q '"alive":true' && break
+            sleep 1
+          done
+          echo "$b"
           echo "$b" | grep -q '"alive":true' || { echo "broker is not alive"; exit 1; }
           curl -fsS http://127.0.0.1:7900/ | head -c 300; echo
           curl -fsS http://127.0.0.1:7900/app/ | grep -q "<html" || { echo "web version not served"; exit 1; }
@@ -91,8 +97,14 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-      - name: Inno Setup
-        run: choco install innosetup -y --no-progress
+      - name: Inno Setup (with its Simplified Chinese messages)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $lang = "${env:ProgramFiles(x86)}\Inno Setup 6\Languages\ChineseSimplified.isl"
+          if (-not (Test-Path $lang)) {
+            Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl" -OutFile $lang
+          }
       - name: Package (zip, installer, msix)
         shell: pwsh
         env:
