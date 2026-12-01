@@ -1,5 +1,9 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -166,6 +170,29 @@ class _TreeRow extends StatelessWidget {
 // --- Preview ---
 
 /// Images Flutter decodes itself (a failed decode falls back to the server's PNG)
+/// Save a project file where the person chooses, without a browser (the web build downloads it).
+Future<void> saveFileAs(AppController app, Uri url, String name) async {
+  if (kIsWeb) {
+    await launchUrl(url, mode: LaunchMode.externalApplication);
+    return;
+  }
+  final loc = await getSaveLocation(suggestedName: name);
+  if (loc == null) return;
+  try {
+    final res = await http.get(url);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    await File(loc.path).writeAsBytes(res.bodyBytes, flush: true);
+    app.toast(
+      tr('Saved to {path}', {'path': loc.path}),
+      ToastKind.ok,
+      Platform.isMacOS || Platform.isWindows ? tr('Show in folder') : null,
+      () => Platform.isMacOS ? Process.run('open', ['-R', loc.path]) : Process.run('explorer', ['/select,', loc.path]),
+    );
+  } catch (e) {
+    app.toast(tr('Could not save: {e}', {'e': '$e'}), ToastKind.error);
+  }
+}
+
 const _imageExt = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'wbmp'};
 
 /// Images and document pages the server converts to PNG (sips / ImageMagick / Quick Look)
@@ -468,7 +495,7 @@ class _PreviewPaneState extends State<PreviewPane> {
               IconButton(
                 tooltip: tr('Download'),
                 icon: const Icon(Icons.download_rounded, size: 16),
-                onPressed: () => launchUrl(_raw(path, download: true), mode: LaunchMode.externalApplication),
+                onPressed: () => saveFileAs(app, _raw(path, download: true), name),
               ),
               IconButton(
                 tooltip: tr('Close preview'),
@@ -548,7 +575,7 @@ class _NoPreview extends StatelessWidget {
           child: Text(tr('Open in browser')),
         ),
         OutlinedButton(
-          onPressed: () => launchUrl(download, mode: LaunchMode.externalApplication),
+          onPressed: () => saveFileAs(app, download, baseName(path)),
           child: Text(tr('Download')),
         ),
       ],

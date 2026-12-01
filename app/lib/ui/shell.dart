@@ -912,16 +912,19 @@ class _SessionBar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      x.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.title.copyWith(fontSize: 18, color: Theme.of(context).colorScheme.onSurface),
-                    ),
+                // The name on its own line; the status badges always one row under it
+                Text(
+                  x.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.title.copyWith(fontSize: 18, color: Theme.of(context).colorScheme.onSurface),
+                ),
+                const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 8,
+                    children: [
                     Badge2(tr(badge), color: badgeColor),
                     Badge2(
                       tr(s.humanGate ? 'human gate on' : 'human gate off'),
@@ -954,6 +957,7 @@ class _SessionBar extends StatelessWidget {
                       },
                     ),
                   ],
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Tooltip(

@@ -24,6 +24,17 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // Typeface choices: only families this Mac can actually draw (downloadable fonts that were
+    // never downloaded are not offered)
+    let fonts = FlutterMethodChannel(name: "synetheon/fonts", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    fonts.setMethodCallHandler { call, result in
+      if call.method == "families" {
+        result(NSFontManager.shared.availableFontFamilies)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
     super.awakeFromNib()
   }
 }

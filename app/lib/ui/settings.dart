@@ -299,13 +299,13 @@ class _Appearance extends StatelessWidget {
           ),
         ),
         SettingGroup(
-          title: 'Typeface',
-          note: 'The whole app changes at once. Code and the terminal keep a monospace font.',
+          title: 'Chinese font',
+          note: 'Used for Chinese text everywhere. Only fonts installed on this computer are listed.',
           child: Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final f in AppFonts.choices)
+              for (final f in AppFonts.offered)
                 ChoiceCard(
                   width: 150,
                   selected: AppFonts.current.id == f.id,
@@ -316,9 +316,47 @@ class _Appearance extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('智谕 Aa', style: TextStyle(fontFamily: f.family, fontFamilyFallback: f.fallback, fontSize: 22, height: 1.3)),
+                      Text('智谕之道', style: TextStyle(fontFamily: f.family, fontFamilyFallback: f.fallback, fontSize: 22, height: 1.3)),
                       const SizedBox(height: 4),
                       Text(tr(f.label), style: TextStyle(fontFamily: f.family, fontFamilyFallback: f.fallback, fontSize: 12, color: theme.hintColor)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SettingGroup(
+          title: 'English font',
+          note: 'For English words and digits; Chinese characters keep the Chinese font. Code and the terminal keep a monospace font.',
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final f in AppFonts.latinOffered)
+                ChoiceCard(
+                  width: 150,
+                  selected: AppFonts.latin.id == f.id,
+                  onTap: () {
+                    app.setLatinFont(f.id);
+                    rebuild();
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Synetheon 2026',
+                        maxLines: 1,
+                        overflow: TextOverflow.fade,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontFamily: f.id == 'same' ? AppFonts.current.family : f.family,
+                          fontFamilyFallback: f.id == 'same' ? AppFonts.current.fallback : null,
+                          fontSize: 19,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(tr(f.label), style: TextStyle(fontSize: 12, color: theme.hintColor)),
                     ],
                   ),
                 ),
@@ -637,7 +675,8 @@ class _About extends StatelessWidget {
         const SizedBox(height: 14),
         Ornament(color: gold, rules: 36),
         const SizedBox(height: 14),
-        Text('© 2026 Shanghai Punovia Technology Co., Ltd.', style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface)),
+        Text('© 2026 上海谱纳创思科技有限公司', style: TextStyle(fontSize: 14, color: theme.colorScheme.onSurface, letterSpacing: 1)),
+        Text('Shanghai Punovia Technology Co., Ltd.', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface)),
         const SizedBox(height: 4),
         Text(tr('Based on multiagents by Arman Andreasyan (MIT), github.com/zetbrush/multiagents.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: theme.hintColor)),
         const SizedBox(height: 4),
@@ -655,7 +694,7 @@ class _About extends StatelessWidget {
             applicationName: 'Synetheon · 智谕',
             applicationVersion: appVersion,
             applicationIcon: Padding(padding: const EdgeInsets.all(8), child: Image.asset('assets/logo.png', width: 48, height: 48)),
-            applicationLegalese: '© 2026 Shanghai Punovia Technology Co., Ltd.',
+            applicationLegalese: '© 2026 上海谱纳创思科技有限公司\nShanghai Punovia Technology Co., Ltd.',
           ),
         ),
       ],

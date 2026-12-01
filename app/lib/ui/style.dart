@@ -37,19 +37,24 @@ class AppColors {
       borderColorByColor(primaryByDark(_dark(c, isDark)), _dark(c, isDark));
 }
 
-/// The app's typeface: Songti by default, switchable in Settings (黑体, 楷体, 仿宋…). Titles use the
-/// same family, set larger and letter-spaced.
+/// The app's typefaces: a Chinese face (宋体 by default) and, optionally, a Latin face for English
+/// text and digits — Latin glyphs come from the Latin face, everything else falls back to the
+/// Chinese one. Only families this computer can draw are offered (see [AppFonts.loadAvailable]).
 class AppFont {
-  const AppFont(this.id, this.label, this.family, this.fallback);
+  const AppFont(this.id, this.label, this.family, this.fallback, {this.platforms = const {'mac'}});
   final String id, label;
   final String family;
   final List<String> fallback;
+  /// Where it ships: mac, win, linux
+  final Set<String> platforms;
 }
 
 class AppFonts {
   AppFonts._();
-  static const _serif = ['STSong', 'Source Han Serif SC', 'Noto Serif CJK SC', 'Noto Serif SC', 'SimSun', 'Georgia', 'serif'];
-  static const _sans = ['Heiti SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'];
+  static const _serif = ['Songti SC', 'STSong', 'SimSun', 'Noto Serif CJK SC', 'Source Han Serif SC', 'serif'];
+  static const _sans = ['PingFang SC', 'Heiti SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'sans-serif'];
+
+  /// Chinese faces
   static const choices = [
     AppFont('songti', 'Songti (宋体)', 'Songti SC', _serif),
     AppFont('heiti', 'Heiti (黑体)', 'PingFang SC', _sans),
@@ -61,13 +66,55 @@ class AppFonts {
     AppFont('weibei', 'Weibei (魏碑)', 'Weibei SC', _serif),
     AppFont('xingkai', 'Xingkai (行楷)', 'Xingkai SC', _serif),
     AppFont('hannotate', 'Hannotate (手札)', 'Hannotate SC', _sans),
+    AppFont('win-simsun', 'Songti (宋体)', 'SimSun', _serif, platforms: {'win'}),
+    AppFont('win-yahei', 'YaHei (雅黑)', 'Microsoft YaHei', _sans, platforms: {'win'}),
+    AppFont('win-kaiti', 'Kaiti (楷体)', 'KaiTi', _serif, platforms: {'win'}),
+    AppFont('noto-serif', 'Noto Serif CJK', 'Noto Serif CJK SC', _serif, platforms: {'linux'}),
+    AppFont('noto-sans', 'Noto Sans CJK', 'Noto Sans CJK SC', _sans, platforms: {'linux'}),
   ];
-  static AppFont current = choices.first;
-  static void use(String? id) => current = choices.firstWhere((f) => f.id == id, orElse: () => choices.first);
 
-  static String get serif => current.family;
-  static List<String> get serifFallback => current.fallback;
-  static TextStyle get title => TextStyle(fontFamily: current.family, fontFamilyFallback: current.fallback, fontWeight: FontWeight.w600, letterSpacing: 0.6);
+  /// Latin faces ("same" = the Chinese face's own Latin letters)
+  static const latinChoices = [
+    AppFont('same', 'Same as Chinese', '', []),
+    AppFont('baskerville', 'Baskerville', 'Baskerville', []),
+    AppFont('hoefler', 'Hoefler Text', 'Hoefler Text', []),
+    AppFont('palatino', 'Palatino', 'Palatino', [], platforms: {'mac'}),
+    AppFont('georgia', 'Georgia', 'Georgia', [], platforms: {'mac', 'win'}),
+    AppFont('didot', 'Didot', 'Didot', []),
+    AppFont('iowan', 'Iowan Old Style', 'Iowan Old Style', []),
+    AppFont('charter', 'Charter', 'Charter', []),
+    AppFont('times', 'Times New Roman', 'Times New Roman', [], platforms: {'mac', 'win'}),
+    AppFont('optima', 'Optima', 'Optima', []),
+    AppFont('gill', 'Gill Sans', 'Gill Sans', []),
+    AppFont('avenir', 'Avenir Next', 'Avenir Next', []),
+    AppFont('helvetica', 'Helvetica Neue', 'Helvetica Neue', []),
+    AppFont('win-palatino', 'Palatino Linotype', 'Palatino Linotype', [], platforms: {'win'}),
+    AppFont('win-cambria', 'Cambria', 'Cambria', [], platforms: {'win'}),
+    AppFont('win-segoe', 'Segoe UI', 'Segoe UI', [], platforms: {'win'}),
+  ];
+
+  /// Families this computer can draw (null until known: then every face for this platform is offered)
+  static Set<String>? available;
+  static String platform = 'mac';
+
+  static bool usable(AppFont f) => f.id == 'same' || (f.platforms.contains(platform) && (available == null || available!.contains(f.family)));
+  static List<AppFont> get offered => choices.where(usable).toList();
+  static List<AppFont> get latinOffered => latinChoices.where(usable).toList();
+
+  static AppFont current = choices.first;
+  static AppFont latin = latinChoices.first;
+
+  static void use(String? id) {
+    final list = offered.isEmpty ? choices : offered;
+    current = list.firstWhere((f) => f.id == id, orElse: () => list.first);
+  }
+
+  static void useLatin(String? id) => latin = latinOffered.firstWhere((f) => f.id == id, orElse: () => latinChoices.first);
+
+  /// The family Flutter asks for first: the Latin face when one is chosen
+  static String get serif => latin.id == 'same' ? current.family : latin.family;
+  static List<String> get serifFallback => [if (latin.id != 'same') current.family, ...current.fallback];
+  static TextStyle get title => TextStyle(fontFamily: serif, fontFamilyFallback: serifFallback, fontWeight: FontWeight.w600, letterSpacing: 0.6);
 }
 
 class AppRadius {

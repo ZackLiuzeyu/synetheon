@@ -21,12 +21,32 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(['Synetheon', 'multiagents'], await rootBundle.loadString('assets/licenses/synetheon-LICENSE.txt'));
     yield LicenseEntryWithLineBreaks(['Bun'], await rootBundle.loadString('assets/licenses/bun-LICENSE.md'));
   });
+  // Which typefaces this computer can draw, before the saved choice is applied
+  await loadAvailableFonts();
   final prefs = await SharedPreferences.getInstance();
   final app = AppController(prefs);
   runApp(MultiagentsApp(app: app));
   app.connect();
   // Not awaited: the first run asks macOS for notification permission, which must not hold up the window
   unawaited(app.notifier.init());
+}
+
+Future<void> loadAvailableFonts() async {
+  if (kIsWeb) {
+    AppFonts.platform = 'web';
+    return;
+  }
+  AppFonts.platform = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => 'win',
+    TargetPlatform.linux => 'linux',
+    _ => 'mac',
+  };
+  try {
+    final list = await const MethodChannel('synetheon/fonts').invokeListMethod<String>('families');
+    if (list != null && list.isNotEmpty) AppFonts.available = list.toSet();
+  } catch (_) {
+    // No channel (Windows, Linux, tests): every face for this platform is offered
+  }
 }
 
 ThemeData appTheme(Brightness b) {

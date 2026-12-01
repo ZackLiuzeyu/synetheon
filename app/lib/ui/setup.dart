@@ -340,7 +340,7 @@ class _WelcomePage extends StatelessWidget {
         point(Icons.terminal_outlined, 'What we will do together',
             'On the next page, every AI this app can use is listed. For the ones you want: paste one command into Terminal to install, sign in once, then run a one-line test. The page notices each step by itself.'),
         point(Icons.key_outlined, 'What you need',
-            'An account for at least one AI: Claude, ChatGPT (for Codex), Google (for Antigravity), or Chinese ones such as Qwen, Kimi, iFlow or CodeBuddy — or simply an API key. One is enough to start; add others any time.'),
+            'An account for at least one AI: Claude, ChatGPT (for Codex), Google (for Antigravity), Qwen, Kimi, iFlow, CodeBuddy… — or simply an API key. One is enough to start; add others any time.'),
         point(Icons.public_rounded, 'No subscription?',
             'Skip the CLIs: Settings → Agents and models → Model providers lets agents run on an API key (DeepSeek, Qwen, Kimi, GLM, OpenAI-compatible…).'),
         if (model.error != null)
@@ -691,7 +691,7 @@ class _AgentsPage extends StatelessWidget {
         heading('Main agents', 'Each runs on your own subscription — a plan you may already have.'),
         for (final t in agents.where((t) => t.group == 'core')) _AgentCard(model: model, tool: t),
         const SizedBox(height: 10),
-        heading('More agent CLIs, including Chinese ones', 'Signed in on this computer like the others; many have free tiers or work with an API key.'),
+        heading('More agent CLIs', 'Signed in on this computer like the others; many have free tiers or work with an API key.'),
         for (final t in agents.where((t) => t.group == 'more')) _AgentCard(model: model, tool: t),
         const SizedBox(height: 10),
         heading('No CLI at all? Use a model API', 'DeepSeek, Qwen, Kimi, GLM, MiniMax, Doubao or any OpenAI-compatible service: paste an API key and agents run on it.'),

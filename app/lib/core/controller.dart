@@ -72,6 +72,7 @@ class AppController extends ChangeNotifier {
     notificationsOn = prefs.getBool('notifications') ?? true;
     planMeterOn = prefs.getBool('planMeter') ?? true;
     AppFonts.use(prefs.getString('font'));
+    AppFonts.useLatin(prefs.getString('fontLatin'));
     liveExpanded = prefs.getBool('liveExpanded') ?? true;
   }
 
@@ -118,6 +119,12 @@ class AppController extends ChangeNotifier {
   void setFont(String id) {
     AppFonts.use(id);
     prefs.setString('font', id);
+    notifyListeners();
+  }
+
+  void setLatinFont(String id) {
+    AppFonts.useLatin(id);
+    prefs.setString('fontLatin', id);
     notifyListeners();
   }
 
@@ -668,16 +675,16 @@ class AppController extends ChangeNotifier {
 
   Future<dynamic> post(String action, Json body) => api!.post(action, body);
 
-  void toast(String text, [ToastKind kind = ToastKind.info]) {
+  void toast(String text, [ToastKind kind = ToastKind.info, String? actionLabel, VoidCallback? onAction]) {
     final m = messengerKey.currentState;
     if (m == null) return;
     final ctx = messengerKey.currentContext;
     final scheme = ctx != null ? Theme.of(ctx).colorScheme : null;
     final color = switch (kind) {
-      ToastKind.ok => const Color(0xFF1A7F37),
-      ToastKind.warn => const Color(0xFF9A6700),
+      ToastKind.ok => const Color(0xFF3E7B5C),
+      ToastKind.warn => const Color(0xFFA9782B),
       ToastKind.error => scheme?.error ?? Colors.red,
-      ToastKind.info => const Color(0xFF424A53),
+      ToastKind.info => const Color(0xFF1C2230),
     };
     m.showSnackBar(
       SnackBar(
@@ -686,6 +693,7 @@ class AppController extends ChangeNotifier {
         behavior: SnackBarBehavior.floating,
         width: 460,
         duration: Duration(milliseconds: kind == ToastKind.error ? 9000 : 4500),
+        action: actionLabel != null && onAction != null ? SnackBarAction(label: actionLabel, textColor: const Color(0xFFE8D3A2), onPressed: onAction) : null,
       ),
     );
   }
