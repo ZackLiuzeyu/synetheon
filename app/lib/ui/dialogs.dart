@@ -2082,7 +2082,7 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
               applicationName: 'Synetheon · 智谕',
               applicationVersion: appVersion,
               applicationIcon: Image.asset('assets/logo.png', width: 56, height: 56),
-              applicationLegalese: '© 2026 Zeyu Liu · MIT License',
+              applicationLegalese: '© 2026 Shanghai Punovia Technology Co., Ltd. · MIT License\nBased on multiagents © 2026 Arman Andreasyan (MIT)',
               children: [
                 const SizedBox(height: 12),
                 Text(tr('Based on multiagents by Arman Andreasyan (MIT), github.com/zetbrush/multiagents.')),

@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Zeyu Liu" "\0"
+            VALUE "CompanyName", "Shanghai Punovia Technology Co., Ltd." "\0"
             VALUE "FileDescription", "Synetheon" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "synetheon" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Zeyu Liu. Based on multiagents (C) 2026 Arman Andreasyan, MIT." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Shanghai Punovia Technology Co., Ltd.. Based on multiagents (C) 2026 Arman Andreasyan, MIT." "\0"
             VALUE "OriginalFilename", "synetheon.exe" "\0"
             VALUE "ProductName", "Synetheon" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

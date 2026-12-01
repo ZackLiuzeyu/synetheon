@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Zeyu Liu (Synetheon)
+Copyright (c) 2026 Shanghai Punovia Technology Co., Ltd. (Synetheon)
 Copyright (c) 2026 Arman Andreasyan (multiagents, https://github.com/zetbrush/multiagents)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

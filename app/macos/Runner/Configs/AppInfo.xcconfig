@@ -11,4 +11,4 @@ PRODUCT_NAME = Synetheon
 PRODUCT_BUNDLE_IDENTIFIER = com.punovia.synetheon
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Zeyu Liu. Based on multiagents © 2026 Arman Andreasyan (MIT).
+PRODUCT_COPYRIGHT = Copyright © 2026 Shanghai Punovia Technology Co., Ltd.. Based on multiagents © 2026 Arman Andreasyan (MIT).

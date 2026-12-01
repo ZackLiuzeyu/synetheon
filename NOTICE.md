@@ -1,6 +1,6 @@
 # Notices
 
-**Synetheon (智谕)** is based on **multiagents** by Arman Andreasyan
+**Synetheon (智谕)**, © 2026 Shanghai Punovia Technology Co., Ltd., is based on **multiagents** by Arman Andreasyan
 (<https://github.com/zetbrush/multiagents>, MIT License). The backend in `backend/`
 is a modified version of it; see `LICENSE` and `backend/LICENSE`.
 
