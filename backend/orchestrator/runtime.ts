@@ -2048,10 +2048,17 @@ const limitRecovering = new Set<number>();
 
 /** A turn of this agent completed normally: if it was recovering from a limit, say it is back. */
 function noteTurnSucceeded(sessionId: string, slotId: number, brokerClient: BrokerClient): void {
-  if (!limitRecovering.delete(slotId)) return;
-  limitNoticeSent.delete(slotId);
+  const recovering = limitRecovering.delete(slotId);
   void (async () => {
     const slot = await brokerClient.getSlot(slotId).catch(() => null);
+    // Seen live: the person's plan was reset early and the team relaunched; the agent worked again
+    // but still showed "paused until 12/3". A turn that succeeds ends the limit, whoever resumed it.
+    const snap = safeJsonParse<Record<string, unknown>>(slot?.context_snapshot ?? null, {});
+    const stale = snap.provider_limit != null || snap.provider_limit_until != null;
+    if (!recovering && !stale) return;
+    limitNoticeSent.delete(slotId);
+    limitedSlots.delete(slotId);
+    if (stale) await brokerClient.updateSlot({ id: slotId, context_patch: { provider_limit: null, provider_limit_until: null } }).catch(() => {});
     const text = `${slot?.display_name ?? `Slot ${slotId}`}'s usage limit has reset; it is working again and reads the messages that waited for it.`;
     await brokerClient.sendMessage({ from_id: "orchestrator", to_id: HUMAN_SENDER, text, msg_type: "system", session_id: sessionId }).catch(() => {});
     await broadcastToTeam(sessionId, text, brokerClient).catch(() => {});
