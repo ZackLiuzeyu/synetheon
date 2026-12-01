@@ -45,9 +45,16 @@ void main() {
       await tester.tap(find.byIcon(Icons.more_horiz));
       await tester.pumpAndSettle();
       expect(find.text('Alpha'), findsOneWidget);
-      // the selected entry carries a check mark
-      expect(find.descendant(of: find.widgetWithText(GlassDropdownItemWidget<String>, 'Beta'), matching: find.byIcon(Icons.check)), findsOneWidget);
-      expect(find.descendant(of: find.widgetWithText(GlassDropdownItemWidget<String>, 'Alpha'), matching: find.byIcon(Icons.check)), findsNothing);
+      // the selected entry carries the gold diamond (a rotated square)
+      expect(find.descendant(of: find.widgetWithText(GlassDropdownItemWidget<String>, 'Beta'), matching: find.byType(Transform)), findsWidgets);
+      expect(
+        tester.widget<GlassDropdownItemWidget<String>>(find.widgetWithText(GlassDropdownItemWidget<String>, 'Beta')).isSelected,
+        isTrue,
+      );
+      expect(
+        tester.widget<GlassDropdownItemWidget<String>>(find.widgetWithText(GlassDropdownItemWidget<String>, 'Alpha')).isSelected,
+        isFalse,
+      );
       await tester.tap(find.text('Alpha'));
       await tester.pumpAndSettle();
       expect(picked, 'a');
