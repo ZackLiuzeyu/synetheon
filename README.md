@@ -1,4 +1,4 @@
-# Troika · AI听证会
+# Synetheon · 智谕
 
 让 Claude Code、Codex、Gemini（Antigravity）三个命令行 agent 组成团队协作的桌面控制中心。Flutter 编写，macOS 为主，同一套代码可编译到 iOS / Android / Windows / Linux。
 
@@ -8,7 +8,7 @@
 backend/   bun + TypeScript 后端（broker、调度器、控制台 API），即改写后的 multiagents
 app/       Flutter 客户端（重写了原网页的全部界面）
 scripts/   build_macos.sh：打包成自带后端的 .app
-dist/      打包产物 Troika.app
+dist/      打包产物 Synetheon.app
 design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各平台（macOS/iOS/Android/Windows/Web）
 ```
 
@@ -17,14 +17,14 @@ design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各�
 后端负责启动、监管 claude / codex / gemini 进程，这部分保持 TypeScript 不变；Flutter 只替换界面，通过原有的 HTTP API（`POST /api/<action>`）和 WebSocket（`/ws` 推送状态）通信，行为与网页版一致。
 
 - **macOS / Windows / Linux**：App 启动时自动拉起内置后端（macOS 在 `Contents/Resources/backend` + 内置 bun；Windows/Linux 在可执行文件旁的 `backend/`、`bun/`），⌘Q 退出 App 时一并停止；broker 没有别人在用（没有活着的 agent 或终端会话连着它）时也一起停掉，不留后台进程。broker 中途没了，控制台会在 10 秒内自动重启它。如果端口上已有控制台服务在跑，就直接连它。
-- **构建**：macOS 用 `./release` 或 `scripts/build_macos.sh`；Windows/Linux 由 GitHub Actions（`.github/workflows/desktop.yml`）构建 `troika-windows-x64.zip` / `troika-linux-x64.tar.gz`，并启动打包后的 App 检查后端和 broker 都能起来（本地也可用 `scripts/build_windows.ps1`、`scripts/build_linux.sh`）。
+- **构建**：macOS 用 `./release` 或 `scripts/build_macos.sh`；Windows/Linux 由 GitHub Actions（`.github/workflows/desktop.yml`）构建 `synetheon-windows-x64.zip` / `synetheon-linux-x64.tar.gz`，并启动打包后的 App 检查后端和 broker 都能起来（本地也可用 `scripts/build_windows.ps1`、`scripts/build_linux.sh`）。
 - **手机 / 平板**：在 Mac 端「设置 → 允许局域网访问」并设置访问令牌（≥12 位），手机端选「远程服务器」，填 `http://<Mac 的 IP>:7900` 和同一令牌。
 
 ## 使用
 
 ```bash
 ./release                         # 正式发布：测试 → 签名 → 公证 → DMG → 安装 → 打标签（见 docs/RELEASE.md）
-scripts/build_macos.sh            # 打包到 dist/Troika.app
+scripts/build_macos.sh            # 打包到 dist/Synetheon.app
 scripts/build_macos.sh --install  # 打包并复制到 /Applications
 ```
 
@@ -66,7 +66,7 @@ agent 完成开题、分析、图表、稿件或代码后调用 `request_review`
 
 ## 独立工作区（git worktree）
 
-添加 agent 或新建团队时可勾选「独立工作区」：该 agent 在自己的副本和分支（`troika/<会话>/<agent>`，位于 `~/.multiagents/worktrees/`）里工作，多个 agent 同时改同一个文件也不会互相覆盖。
+添加 agent 或新建团队时可勾选「独立工作区」：该 agent 在自己的副本和分支（`synetheon/<会话>/<agent>`，位于 `~/.multiagents/worktrees/`）里工作，多个 agent 同时改同一个文件也不会互相覆盖。
 
 - agent 不提交；它的改动在「改动」标签里选「X 的独立工作区」查看。
 - 「合并到主目录」把它的工作以**未提交改动**的形式带进主目录，由你检查后提交。你自己在改的同名文件不会被覆盖（会拒绝合并）；两个 agent 改了同一处时会出现标准的冲突标记，在「改动」里标红。
@@ -110,7 +110,7 @@ Gemini 通过 Antigravity CLI（`agy`）以常驻会话运行（`agy --input-for
 
 - **其他 CLI**（agent 类型「其他 CLI」，`backend/shared/cli-profiles.ts`）：任何能非交互执行一段提示词的 agent CLI 都能加入团队。内置预设：Qwen Code（阿里）、Kimi Code CLI（月之暗面）、iFlow CLI、CodeBuddy Code（腾讯）、GitHub Copilot CLI、Cursor CLI、opencode、Gemini CLI。「设置 → CLI 工具」里能看到哪些已安装、复制安装命令、「试运行」一轮检查参数，也能改预设或添加任意 CLI（命令、参数模板 `{prompt}` `{model}` `{mcp_file}` `{cwd}`、MCP 注入方式、输出格式、状态目录、环境变量；存在 `~/.multiagents/clis.json`）。支持 MCP 的 CLI 会拿到团队工具（消息、计划、交叉审核）；每条消息跑一轮，结束后待命，来消息自动再启动。它们无人值守运行（用各自的自动批准参数），项目沙盒照样生效，只额外放行该 CLI 自己的状态目录（如 `~/.copilot`）。各家 CLI 的参数随版本变化：预设按 2026-11 的官方文档编写，Copilot CLI 已在本机实测，其余装好后请先「试运行」。
 - **Claude Code 跑国产模型**：在「模型接入」里给 DeepSeek、通义千问、Kimi、智谱 GLM、MiniMax 等填上 **Anthropic 兼容地址**（预设已带），新建 Claude agent 时「模型来源」选它，就用 Claude Code 自带的工具链跑这家的模型（`ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN`，所有模型档位都映射到你选的模型）。
-- **OpenAI 兼容 API**（agent 类型「Other (OpenAI-compatible API)」）：DeepSeek、通义千问、Kimi、GLM、MiniMax、豆包（火山方舟）、百度千帆、腾讯混元、阶跃星辰、硅基流动、OpenRouter、本地 Ollama……在进程内运行，用 Troika 自己的文件/命令工具。
+- **OpenAI 兼容 API**（agent 类型「Other (OpenAI-compatible API)」）：DeepSeek、通义千问、Kimi、GLM、MiniMax、豆包（火山方舟）、百度千帆、腾讯混元、阶跃星辰、硅基流动、OpenRouter、本地 Ollama……在进程内运行，用 Synetheon 自己的文件/命令工具。
 
 交叉审核按「实际用的是谁家的模型」挑审稿人：跑在 DeepSeek 上的 Claude Code 和 DeepSeek API agent 算同一家，Qwen Code 和 Kimi 算两家。
 

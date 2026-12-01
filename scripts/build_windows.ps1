@@ -1,5 +1,5 @@
-# Build dist\troika-windows-x64.zip: the Flutter Windows build with the bun backend and a
-# bun runtime next to troika.exe (backend\, bun\bun.exe), so it runs on its own.
+# Build dist\synetheon-windows-x64.zip: the Flutter Windows build with the bun backend and a
+# bun runtime next to synetheon.exe (backend\, bun\bun.exe), so it runs on its own.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
 # Needs: flutter, bun, Visual Studio 2022 with "Desktop development with C++".
@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw "flutter build failed" }
 Pop-Location
 
 $Built = Join-Path $AppSrc "build\windows\x64\runner\Release"
-$Out = Join-Path $Dist "troika-windows-x64"
+$Out = Join-Path $Dist "synetheon-windows-x64"
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 Copy-Item -Recurse $Built $Out
@@ -40,7 +40,7 @@ Copy-Item $Bun (Join-Path $Out "bun\bun.exe")
 Copy-Item (Join-Path $AppSrc "assets\licenses\bun-LICENSE.md") (Join-Path $Out "bun\LICENSE.md")
 Copy-Item (Join-Path $Root "LICENSE"), (Join-Path $Root "NOTICE.md") $Out
 
-$Zip = Join-Path $Dist "troika-windows-x64.zip"
+$Zip = Join-Path $Dist "synetheon-windows-x64.zip"
 if (Test-Path $Zip) { Remove-Item -Force $Zip }
 Compress-Archive -Path $Out -DestinationPath $Zip
-Write-Host "==> built $Zip (run troika.exe inside)"
+Write-Host "==> built $Zip (run synetheon.exe inside)"

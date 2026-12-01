@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build dist/troika-linux-x64.tar.gz: the Flutter Linux bundle with the bun backend and a
+# Build dist/synetheon-linux-x64.tar.gz: the Flutter Linux bundle with the bun backend and a
 # bun runtime next to the executable (bundle/backend, bundle/bun/bun), so it runs on its own.
 #
 #   scripts/build_linux.sh
@@ -24,7 +24,7 @@ echo "==> flutter build linux --release"
 (cd "$APP_SRC" && flutter build linux --release)
 
 BUNDLE="$APP_SRC/build/linux/$ARCH/release/bundle"
-OUT="$DIST/troika-linux-$ARCH"
+OUT="$DIST/synetheon-linux-$ARCH"
 rm -rf "$OUT"
 mkdir -p "$DIST"
 cp -a "$BUNDLE" "$OUT"
@@ -39,6 +39,6 @@ chmod +x "$OUT/bun/bun"
 cp "$APP_SRC/assets/licenses/bun-LICENSE.md" "$OUT/bun/LICENSE.md"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$OUT/"
 
-tar -C "$DIST" -czf "$DIST/troika-linux-$ARCH.tar.gz" "troika-linux-$ARCH"
-du -sh "$OUT" "$DIST/troika-linux-$ARCH.tar.gz"
-echo "==> built $DIST/troika-linux-$ARCH.tar.gz (run ./troika inside)"
+tar -C "$DIST" -czf "$DIST/synetheon-linux-$ARCH.tar.gz" "synetheon-linux-$ARCH"
+du -sh "$OUT" "$DIST/synetheon-linux-$ARCH.tar.gz"
+echo "==> built $DIST/synetheon-linux-$ARCH.tar.gz (run ./synetheon inside)"

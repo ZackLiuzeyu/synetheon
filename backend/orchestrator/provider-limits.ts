@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — an agent's own plan ran out (Codex / Claude / Gemini usage limits)
+// Synetheon — an agent's own plan ran out (Codex / Claude / Gemini usage limits)
 // ============================================================================
 // When a CLI refuses turns because the person's subscription hit its limit, every
 // retry fails the same way. Without this, the delivery loop re-sent the agent's

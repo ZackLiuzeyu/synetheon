@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — git changes of a session's project (the Changes tab)
+// Synetheon — git changes of a session's project (the Changes tab)
 // ============================================================================
 //   GET  /api/git/status?session_id=        changed files (project-relative)
 //   GET  /api/git/diff?session_id=&path=    unified diff of one file vs HEAD
@@ -317,7 +317,7 @@ async function gitCreatePr(root: string, body: Record<string, unknown>, ws: Work
   const base = typeof body.base === "string" && body.base.trim() ? await validBranchName(root, body.base) : null;
   if (base === head) throw new ApiError(`The branch ${head} cannot be merged into itself: pick another base or create a branch first`);
   await gitPush(root);
-  const args = [...gh, "pr", "create", "--title", title, "--body", text || (agentName ? `Work of ${agentName}, made with Troika.` : "Made with Troika."), "--head", head];
+  const args = [...gh, "pr", "create", "--title", title, "--body", text || (agentName ? `Work of ${agentName}, made with Synetheon.` : "Made with Synetheon."), "--head", head];
   if (base) args.push("--base", base);
   if (body.draft === true) args.push("--draft");
   const r = await run(args, root, [0], NET_TIMEOUT_MS);

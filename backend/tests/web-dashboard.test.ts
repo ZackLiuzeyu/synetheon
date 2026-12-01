@@ -97,14 +97,14 @@ describe("Web Dashboard — HTTP server", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const html = await res.text();
-    expect(html).toContain("multiagents");
+    expect(html).toContain("Synetheon");
   });
 
   test("serves index.html on /index.html", async () => {
     const res = await fetch(`${DASHBOARD_URL}/index.html`);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("multiagents");
+    expect(html).toContain("Synetheon");
   });
 
   test("returns 404 for unknown paths", async () => {

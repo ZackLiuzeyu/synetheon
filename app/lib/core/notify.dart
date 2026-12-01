@@ -49,7 +49,7 @@ class Notifier {
         notificationDetails: const NotificationDetails(
           macOS: DarwinNotificationDetails(presentSound: true),
           iOS: DarwinNotificationDetails(presentSound: true),
-          android: AndroidNotificationDetails('troika', 'Troika', importance: Importance.high, priority: Priority.high),
+          android: AndroidNotificationDetails('synetheon', 'Synetheon', importance: Importance.high, priority: Priority.high),
         ),
       );
     } catch (_) {}

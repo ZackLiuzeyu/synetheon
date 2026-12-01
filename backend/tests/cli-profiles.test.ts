@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "troika-clis-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-clis-"));
 process.env.MULTIAGENTS_CLIS_FILE = path.join(tmp, "clis.json");
 process.env.MULTIAGENTS_PROVIDERS_FILE = path.join(tmp, "providers.json");
 

@@ -9,7 +9,7 @@ let server: ReturnType<typeof Bun.serve>;
 const procs: TermData[] = [];
 
 beforeAll(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-term-")));
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-term-")));
   process.env.SHELL = "/bin/sh"; // quick, no personal profile
   server = Bun.serve({
     port: 0,

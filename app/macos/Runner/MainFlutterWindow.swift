@@ -12,8 +12,8 @@ class MainFlutterWindow: NSWindow {
     let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
     self.setFrame(NSRect(origin: origin, size: size), display: true)
     self.minSize = NSSize(width: 760, height: 520)
-    self.title = "Troika"
-    self.setFrameAutosaveName("troika.main")
+    self.title = "Synetheon"
+    self.setFrameAutosaveName("synetheon.main")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build dist/Troika.app (AI听证会): the Flutter client with the bun backend and a bun
+# Build dist/Synetheon.app (智谕): the Flutter client with the bun backend and a bun
 # runtime embedded in Contents/Resources, so the app runs on its own.
 #
 #   scripts/build_macos.sh            # build
@@ -26,24 +26,24 @@ fi
 echo "==> flutter build macos --release"
 (cd "$APP_SRC" && flutter build macos --release)
 
-BUILT="$APP_SRC/build/macos/Build/Products/Release/Troika.app"
-rm -rf "$DIST/Troika.app"
+BUILT="$APP_SRC/build/macos/Build/Products/Release/Synetheon.app"
+rm -rf "$DIST/Synetheon.app"
 mkdir -p "$DIST"
 cp -R "$BUILT" "$DIST/"
-# Leave no second Troika.app behind for Launchpad/Spotlight: drop the Flutter build copy
+# Leave no second Synetheon.app behind for Launchpad/Spotlight: drop the Flutter build copy
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 "$LSREGISTER" -u "$BUILT" >/dev/null 2>&1 || true
 rm -rf "$BUILT"
-RES="$DIST/Troika.app/Contents/Resources"
+RES="$DIST/Synetheon.app/Contents/Resources"
 
-# Chinese systems show the app as "AI听证会" (Finder, Dock, Launchpad)
+# Chinese systems show the app as "智谕" (Finder, Dock, Launchpad)
 mkdir -p "$RES/zh-Hans.lproj" "$RES/en.lproj"
 cp "$APP_SRC/macos/Runner/zh-Hans.lproj/InfoPlist.strings" "$RES/zh-Hans.lproj/"
-printf '"CFBundleDisplayName" = "Troika";\n"CFBundleName" = "Troika";\n' > "$RES/en.lproj/InfoPlist.strings"
-/usr/libexec/PlistBuddy -c "Delete :LSHasLocalizedDisplayName" "$DIST/Troika.app/Contents/Info.plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$DIST/Troika.app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$DIST/Troika.app/Contents/Info.plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" -c "Add :CFBundleLocalizations:0 string en" -c "Add :CFBundleLocalizations:1 string zh-Hans" "$DIST/Troika.app/Contents/Info.plist"
+printf '"CFBundleDisplayName" = "Synetheon";\n"CFBundleName" = "Synetheon";\n' > "$RES/en.lproj/InfoPlist.strings"
+/usr/libexec/PlistBuddy -c "Delete :LSHasLocalizedDisplayName" "$DIST/Synetheon.app/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :LSHasLocalizedDisplayName bool true" "$DIST/Synetheon.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Delete :CFBundleLocalizations" "$DIST/Synetheon.app/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleLocalizations array" -c "Add :CFBundleLocalizations:0 string en" -c "Add :CFBundleLocalizations:1 string zh-Hans" "$DIST/Synetheon.app/Contents/Info.plist"
 
 echo "==> embedding backend"
 rsync -a --delete \
@@ -56,7 +56,7 @@ chmod +x "$RES/bun/bun"
 
 # Developer ID when one is installed (or SIGN_IDENTITY="…"), otherwise ad hoc
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)}"
-APP="$DIST/Troika.app"
+APP="$DIST/Synetheon.app"
 if [ -n "$IDENTITY" ]; then
   echo "==> signing with: $IDENTITY"
   SIGN=(codesign --force --timestamp --options runtime --sign "$IDENTITY")
@@ -109,14 +109,14 @@ staple_retry() {
 if [ "${NOTARIZE:-1}" != "0" ] && [ -n "$IDENTITY" ]; then
   if notary_auth; then
     echo "==> notarizing (${NOTARY_ARGS[0]} …)"
-    ditto -c -k --keepParent "$APP" "$DIST/Troika.zip"
+    ditto -c -k --keepParent "$APP" "$DIST/Synetheon.zip"
     # Submit, then wait separately: a dropped connection while waiting reconnects instead of failing
     sub=""
     for _ in 1 2 3; do
-      sub="$(xcrun notarytool submit "$DIST/Troika.zip" "${NOTARY_ARGS[@]}" 2>&1 | sed -n 's/^ *id: //p' | head -1)"
+      sub="$(xcrun notarytool submit "$DIST/Synetheon.zip" "${NOTARY_ARGS[@]}" 2>&1 | sed -n 's/^ *id: //p' | head -1)"
       [ -n "$sub" ] && break; echo "    submit failed, retrying in 20 s"; sleep 20
     done
-    rm -f "$DIST/Troika.zip"
+    rm -f "$DIST/Synetheon.zip"
     [ -z "$sub" ] && { echo "!! could not submit for notarization" >&2; exit 1; }
     echo "    submitted $sub"
     status="In Progress"
@@ -139,13 +139,14 @@ if [ "${NOTARIZE:-1}" != "0" ] && [ -n "$IDENTITY" ]; then
   fi
 fi
 
-du -sh "$DIST/Troika.app"
-echo "==> built $DIST/Troika.app"
+du -sh "$DIST/Synetheon.app"
+echo "==> built $DIST/Synetheon.app"
 
 if [ "${1:-}" = "--install" ]; then
-  rm -rf /Applications/Troika.app
-  ditto "$DIST/Troika.app" /Applications/Troika.app
-  "$LSREGISTER" -u "$DIST/Troika.app" >/dev/null 2>&1 || true
-  rm -rf "$DIST/Troika.app"   # installed copy is the only one left
-  echo "==> installed /Applications/Troika.app"
+  rm -rf /Applications/Synetheon.app
+  rm -rf /Applications/Troika.app   # the app's earlier name
+  ditto "$DIST/Synetheon.app" /Applications/Synetheon.app
+  "$LSREGISTER" -u "$DIST/Synetheon.app" >/dev/null 2>&1 || true
+  rm -rf "$DIST/Synetheon.app"   # installed copy is the only one left
+  echo "==> installed /Applications/Synetheon.app"
 fi

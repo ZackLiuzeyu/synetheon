@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — any agent CLI as a team member (agent type "custom")
+// Synetheon — any agent CLI as a team member (agent type "custom")
 // ============================================================================
 // A CLI profile says how to run one agent CLI non-interactively: the command,
 // the argument template, how it is told about the team-tools MCP server and

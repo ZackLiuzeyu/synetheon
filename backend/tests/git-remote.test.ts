@@ -32,7 +32,7 @@ async function call(op: string, opts: { query?: Record<string, string>; body?: R
 
 beforeEach(() => {
   Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
-  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-remote-")));
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-remote-")));
   process.env.MULTIAGENTS_WORKTREES = path.join(tmp, "wt");
   remote = path.join(tmp, "remote.git");
   repo = path.join(tmp, "repo");

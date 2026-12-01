@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — skills: folders of instructions (SKILL.md + references) a team works by
+// Synetheon — skills: folders of instructions (SKILL.md + references) a team works by
 // ============================================================================
 // The library is backend/skills/<name>/ (SKILL.md with name/description
 // frontmatter). A session lists its skills in config.skills; each agent's folder

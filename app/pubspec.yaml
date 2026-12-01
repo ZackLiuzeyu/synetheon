@@ -1,5 +1,5 @@
 name: multiagents_app
-description: "Troika (AI听证会): a desktop control center for teams of Claude, Codex and Gemini agents."
+description: "Synetheon (智谕): a desktop control center for teams of Claude, Codex and Gemini agents."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -69,7 +69,7 @@ flutter:
   assets:
     - assets/i18n_zh.json
     - assets/logo.png
-    - assets/licenses/troika-LICENSE.txt
+    - assets/licenses/synetheon-LICENSE.txt
     - assets/licenses/bun-LICENSE.md
 
   # To add assets to your application, add an assets section, like this:

@@ -33,6 +33,7 @@ function locale() { return LANG === "zh" ? "zh-CN" : "en-US"; }
 const ZH = {
   // --- Top bar, panes, tabs ---
   "multiagents control center": "multiagents 控制中心",
+  "Synetheon · 智谕": "Synetheon · 智谕",
   "Switch session": "切换会话",
   "No session": "无会话",
   "Search sessions...": "搜索会话…",

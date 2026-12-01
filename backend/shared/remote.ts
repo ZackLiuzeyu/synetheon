@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — compute on a server (a team's data and analysis run over SSH)
+// Synetheon — compute on a server (a team's data and analysis run over SSH)
 // ============================================================================
 // A session with config.remote = { host, dir } gets four scripts in the project's
 // tools/ folder, and every agent is told to use them: data downloads and analyses
@@ -20,7 +20,7 @@ import { homedir } from "node:os";
 export interface RemoteConfig {
   /** A Host from ~/.ssh/config (key-based login), e.g. "lab" */
   host: string;
-  /** The project's folder on the server, e.g. "~/troika/sle-paper" */
+  /** The project's folder on the server, e.g. "~/synetheon/sle-paper" */
   dir: string;
 }
 
@@ -42,14 +42,14 @@ export function validRemote(r: unknown): RemoteConfig | null {
   const host = String((r as RemoteConfig).host ?? "").trim();
   const dir = String((r as RemoteConfig).dir ?? "").trim();
   if (!/^[A-Za-z0-9._-]+$/.test(host)) throw new Error("The SSH host is a Host name from ~/.ssh/config (letters, digits, . _ -)");
-  if (!dir || /['"`$\\;|&<>\s]/.test(dir.replace(/^~\//, ""))) throw new Error("The server folder is a plain path such as ~/troika/my-project");
+  if (!dir || /['"`$\\;|&<>\s]/.test(dir.replace(/^~\//, ""))) throw new Error("The server folder is a plain path such as ~/synetheon/my-project");
   return { host, dir };
 }
 
 /** A default server folder for a session. */
 export function defaultRemoteDir(sessionName: string, projectDir: string): string {
   const slug = (path.basename(projectDir) || sessionName).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-|-$/g, "") || "project";
-  return `~/troika/${slug}`;
+  return `~/synetheon/${slug}`;
 }
 
 const SSH_OPTS = "-o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=20 -o ControlPath=none";
@@ -64,7 +64,7 @@ export function remoteScripts(r: RemoteConfig): Record<string, string> {
 #   tools/lab.sh 'Rscript analysis/01_download.R'
 #   tools/lab.sh 'nohup Rscript analysis/02_qc.R > logs/02_qc.log 2>&1 &'   # long jobs: background + log,
 #   then tools/lab-wait.sh logs/02_qc.log                                    # and wait in the same turn
-# Data downloads and analyses run on the server, not on this computer (written by Troika).
+# Data downloads and analyses run on the server, not on this computer (written by Synetheon).
 # Each call opens its own connection; a dropped connection (exit 255) is retried 3 times.
 for try in 1 2 3; do
   ssh ${SSH_OPTS} ${r.host} "mkdir -p ~/${dir} && ${remoteCd} && mkdir -p logs && $*"
@@ -118,7 +118,7 @@ done
   };
 }
 
-/** Write the scripts into the project's tools/ folder (overwriting Troika's own earlier copies). */
+/** Write the scripts into the project's tools/ folder (overwriting Synetheon's own earlier copies). */
 export function installRemoteTools(projectDir: string, r: RemoteConfig): string[] {
   const dir = path.join(projectDir, "tools");
   fs.mkdirSync(dir, { recursive: true });

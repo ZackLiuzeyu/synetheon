@@ -236,7 +236,8 @@ class I18n {
     'Binary file — no text diff.': '二进制文件，无法显示文本差异。',
     'No text changes.': '没有文本改动。',
     'The diff is too large to show in full.': '差异太大，未完整显示。',
-    'About Troika': '关于 Troika（AI听证会）',
+    'About Synetheon': '关于 Synetheon（智谕）',
+    'Synetheon': '智谕',
     'Based on multiagents by Arman Andreasyan (MIT), github.com/zetbrush/multiagents.':
         '基于 Arman Andreasyan 的开源项目 multiagents（MIT 许可）改写：github.com/zetbrush/multiagents。',
     'Works with Claude Code, Codex and Gemini/Antigravity; not affiliated with Anthropic, OpenAI or Google.':

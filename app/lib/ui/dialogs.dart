@@ -2075,10 +2075,10 @@ Future<void> appSettingsDialog(BuildContext context, AppController app) async {
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             icon: Image.asset('assets/logo.png', width: 18, height: 18),
-            label: Text(tr('About Troika')),
+            label: Text(tr('About Synetheon')),
             onPressed: () => showAboutDialog(
               context: ctx,
-              applicationName: 'Troika · AI听证会',
+              applicationName: 'Synetheon · 智谕',
               applicationVersion: appVersion,
               applicationIcon: Image.asset('assets/logo.png', width: 56, height: 56),
               applicationLegalese: '© 2026 Zeyu Liu · MIT License',

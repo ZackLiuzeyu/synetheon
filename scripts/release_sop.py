@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Troika (AI听证会) macOS 发布 SOP：预检 → 版本号 → 测试 → 构建签名公证 → DMG 签名公证 → 验证 → 安装 → Git 标签 → GitHub Release。
+"""Synetheon (智谕) macOS 发布 SOP：预检 → 版本号 → 测试 → 构建签名公证 → DMG 签名公证 → 验证 → 安装 → Git 标签 → GitHub Release。
 
 用法（在仓库根目录）：
     ./release                         # 交互式：问版本号、更新说明，逐步确认
@@ -10,7 +10,7 @@
     --no-install      不装到 /Applications
     --no-git          不提交版本号、不打标签、不推送
     --github          创建 GitHub Release 并上传 DMG（仓库是私有的，只有有权限的人能下载）
-    --reuse-app       复用 dist/Troika.app（已签名公证），只重做 DMG
+    --reuse-app       复用 dist/Synetheon.app（已签名公证），只重做 DMG
 公证凭证与 pncs_app 的 tool/release_sop.py 相同：钥匙串 profile `punovia-notary`，
 不可用时用 App Store Connect API Key（ASC_* 环境变量或 ~/.blitz/asc-agent/config.json）。
 """
@@ -31,7 +31,7 @@ APP_DIR = os.path.join(ROOT, "app")
 BACKEND = os.path.join(ROOT, "backend")
 DIST = os.path.join(ROOT, "dist")
 PUBSPEC = os.path.join(APP_DIR, "pubspec.yaml")
-APP = os.path.join(DIST, "Troika.app")
+APP = os.path.join(DIST, "Synetheon.app")
 RECORD = os.path.join(ROOT, "docs", "releases.md")
 NOTARY_PROFILE = os.environ.get("NOTARY_PROFILE", "punovia-notary")
 # 已知与本次发布无关的历史失败（原 multiagents 网页版的翻译检查），不阻断发布
@@ -193,7 +193,7 @@ def write_version(version, build):
 
 def tests():
     title("3. 测试")
-    home = tempfile.mkdtemp(prefix="troika-test-home-")  # 后端测试会写 ~/.codex 等，隔离真实配置
+    home = tempfile.mkdtemp(prefix="synetheon-test-home-")  # 后端测试会写 ~/.codex 等，隔离真实配置
     r = subprocess.run("bun test 2>&1", cwd=BACKEND, shell=True, text=True, capture_output=True,
                        env={**os.environ, "HOME": home, "MULTIAGENTS_NO_DASHBOARD": "1"})
     shutil.rmtree(home, ignore_errors=True)
@@ -270,8 +270,8 @@ def build_app(a, version, build):
     title("4. 构建 · 签名 · 公证 App")
     if a.reuse_app:
         if not os.path.isdir(APP):
-            die("没有 dist/Troika.app 可复用（发布成功后会被清理；只在 DMG 步骤失败后重试时用）")
-        log("  复用 dist/Troika.app")
+            die("没有 dist/Synetheon.app 可复用（发布成功后会被清理；只在 DMG 步骤失败后重试时用）")
+        log("  复用 dist/Synetheon.app")
     else:
         run(["scripts/build_macos.sh"], env={**os.environ, "NOTARIZE": "1", "NOTARY_PROFILE": NOTARY_PROFILE})
     plist = os.path.join(APP, "Contents", "Info.plist")
@@ -284,13 +284,13 @@ def build_app(a, version, build):
 
 def build_dmg(version, auth):
     title("5. DMG · 签名 · 公证")
-    dmg = os.path.join(DIST, f"Troika-{version}.dmg")
+    dmg = os.path.join(DIST, f"Synetheon-{version}.dmg")
     if os.path.exists(dmg):
         os.remove(dmg)
-    stage = tempfile.mkdtemp(prefix="troika-dmg-")
-    run(["ditto", APP, os.path.join(stage, "Troika.app")])
-    run(["create-dmg", "--volname", f"Troika {version}", "--window-size", "540", "360", "--icon-size", "110",
-         "--icon", "Troika.app", "140", "170", "--app-drop-link", "400", "170", "--hide-extension", "Troika.app",
+    stage = tempfile.mkdtemp(prefix="synetheon-dmg-")
+    run(["ditto", APP, os.path.join(stage, "Synetheon.app")])
+    run(["create-dmg", "--volname", f"Synetheon {version}", "--window-size", "540", "360", "--icon-size", "110",
+         "--icon", "Synetheon.app", "140", "170", "--app-drop-link", "400", "170", "--hide-extension", "Synetheon.app",
          "--no-internet-enable", dmg, stage], capture=True)
     shutil.rmtree(stage, ignore_errors=True)
     run(["codesign", "--force", "--timestamp", "--sign", sign_identity(), dmg])
@@ -320,10 +320,10 @@ def verify(dmg):
             die(f"Gatekeeper 未放行：{target}")
         log(f"  ✓ Gatekeeper：{os.path.basename(target)} — Notarized Developer ID")
     # 挂载 DMG 看里面的 App 也通过
-    mnt = tempfile.mkdtemp(prefix="troika-mnt-")
+    mnt = tempfile.mkdtemp(prefix="synetheon-mnt-")
     run(["hdiutil", "attach", dmg, "-nobrowse", "-readonly", "-mountpoint", mnt], capture=True)
     try:
-        r = subprocess.run(["spctl", "-a", "-t", "execute", os.path.join(mnt, "Troika.app")], capture_output=True)
+        r = subprocess.run(["spctl", "-a", "-t", "execute", os.path.join(mnt, "Synetheon.app")], capture_output=True)
         if r.returncode != 0:
             die("DMG 里的 App 未通过 Gatekeeper")
         log("  ✓ DMG 内的 App 通过 Gatekeeper")
@@ -343,21 +343,21 @@ def sha256(path):
 
 def install():
     title("7. 安装到 /Applications")
-    if out("pgrep -f '/Applications/Troika.app/Contents/MacOS/Troika'"):
-        warn("/Applications 里的 Troika 正在运行：先 ⌘Q 退出，安装后再打开（运行中的旧进程不会自动换新）")
-    run(["rm", "-rf", "/Applications/Troika.app"])
-    run(["ditto", APP, "/Applications/Troika.app"])
-    log("  ✓ 已安装 /Applications/Troika.app")
+    if out("pgrep -f '/Applications/Synetheon.app/Contents/MacOS/Synetheon'"):
+        warn("/Applications 里的 Synetheon 正在运行：先 ⌘Q 退出，安装后再打开（运行中的旧进程不会自动换新）")
+    run(["rm", "-rf", "/Applications/Synetheon.app", "/Applications/Troika.app"])  # Troika: the earlier name
+    run(["ditto", APP, "/Applications/Synetheon.app"])
+    log("  ✓ 已安装 /Applications/Synetheon.app")
 
 
 LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 
 def cleanup_app_copies():
-    """DMG 已做好：删掉 dist/Troika.app，避免启动台/聚焦里出现多个同名 Troika。"""
+    """DMG 已做好：删掉 dist/Synetheon.app，避免启动台/聚焦里出现多个同名 Synetheon。"""
     subprocess.run([LSREGISTER, "-u", APP], capture_output=True)
     shutil.rmtree(APP, ignore_errors=True)
-    log("  ✓ 已清理 dist/Troika.app（只保留 DMG 和 /Applications 里的安装）")
+    log("  ✓ 已清理 dist/Synetheon.app（只保留 DMG 和 /Applications 里的安装）")
 
 
 def record(version, build, notes, dmg):
@@ -366,7 +366,7 @@ def record(version, build, notes, dmg):
     size = os.path.getsize(dmg) / 1048576
     entry = (f"## v{version}（Build {build}）· {datetime.date.today().isoformat()}\n\n"
              + "".join(f"- {n}\n" for n in notes or ["（无说明）"])
-             + f"\n`Troika-{version}.dmg` · {size:.1f} MB · SHA-256 `{sha256(dmg)}` · 签名并公证\n\n")
+             + f"\n`Synetheon-{version}.dmg` · {size:.1f} MB · SHA-256 `{sha256(dmg)}` · 签名并公证\n\n")
     old = open(RECORD, encoding="utf-8").read() if os.path.exists(RECORD) else ""
     if old.startswith("# 发布记录\n\n"):
         old = old[len("# 发布记录\n\n"):]
@@ -379,7 +379,7 @@ def git_release(version, build, a):
     run(["git", "add", "-A"])
     msg = f"Release v{version} (build {build})\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     run(["git", "commit", "-q", "-m", msg])
-    run(["git", "tag", "-a", f"v{version}", "-m", f"Troika v{version}"])
+    run(["git", "tag", "-a", f"v{version}", "-m", f"Synetheon v{version}"])
     if confirm(f"  推送 main 和标签 v{version} 到 origin？", a.yes):
         run(["git", "push", "-q", "origin", "main", f"v{version}"])
         log("  ✓ 已推送")
@@ -389,24 +389,24 @@ def git_release(version, build, a):
 
 def github_release(version, notes, dmg, a):
     title("9. GitHub Release")
-    body = "\n".join(f"- {n}" for n in notes) or f"Troika v{version}"
+    body = "\n".join(f"- {n}" for n in notes) or f"Synetheon v{version}"
     body += f"\n\n`{os.path.basename(dmg)}` SHA-256: `{sha256(dmg)}`（Developer ID 签名并经 Apple 公证）"
     if not confirm(f"  在 GitHub 创建 Release v{version} 并上传 DMG？", a.yes):
         warn("跳过 GitHub Release")
         return
-    run(["gh", "release", "create", f"v{version}", dmg, "--title", f"Troika v{version}", "--notes", body])
+    run(["gh", "release", "create", f"v{version}", dmg, "--title", f"Synetheon v{version}", "--notes", body])
     log("  ✓ GitHub Release 已创建")
 
 
 def main():
-    p = argparse.ArgumentParser(description="Troika macOS 发布 SOP")
+    p = argparse.ArgumentParser(description="Synetheon macOS 发布 SOP")
     p.add_argument("--version")
     p.add_argument("--build", type=int)
     p.add_argument("--notes", help="更新说明，多条用 ; 分隔")
     p.add_argument("--yes", "-y", action="store_true", help="不逐步确认")
     p.add_argument("--dry-run", action="store_true", help="只预检并显示计划")
     p.add_argument("--skip-tests", action="store_true")
-    p.add_argument("--reuse-app", action="store_true", help="复用 dist/Troika.app，只重做 DMG")
+    p.add_argument("--reuse-app", action="store_true", help="复用 dist/Synetheon.app，只重做 DMG")
     p.add_argument("--no-install", action="store_true")
     p.add_argument("--no-git", action="store_true", help="不改版本号提交、不打标签、不推送")
     p.add_argument("--allow-dirty", action="store_true")
@@ -452,7 +452,7 @@ def main():
         github_release(version, notes, dmg, a)
 
     title("完成")
-    log(f"  Troika v{version}（Build {build}）· 用时 {int(time.time() - started) // 60} 分 {int(time.time() - started) % 60} 秒")
+    log(f"  Synetheon v{version}（Build {build}）· 用时 {int(time.time() - started) // 60} 分 {int(time.time() - started) % 60} 秒")
     log(f"  DMG：{dmg}（{os.path.getsize(dmg) / 1048576:.1f} MB）")
     if not a.no_git:
         log(f"  记录：{os.path.relpath(RECORD, ROOT)}")

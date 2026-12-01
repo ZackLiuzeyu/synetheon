@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — built-in terminal: a login shell in a pseudo-terminal, over WebSocket
+// Synetheon — built-in terminal: a login shell in a pseudo-terminal, over WebSocket
 // ============================================================================
 //   ws /ws/term?session_id=&slot_id=&cols=&rows=
 // The shell starts in the session's project folder, or with slot_id in that
@@ -50,12 +50,12 @@ type TermSocket = { data: TermData; send(d: string | Uint8Array): unknown; sendB
 
 export function termOpen(ws: TermSocket): void {
   const d = ws.data;
-  const env: Record<string, string | undefined> = { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", TROIKA_TERMINAL: "1" };
+  const env: Record<string, string | undefined> = { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", SYNETHEON_TERMINAL: "1" };
   // The dashboard's own settings are no business of the person's shell
   delete env.MULTIAGENTS_WEB_TOKEN;
   // Inherited from Terminal.app it would make macOS's zshrc save and "restore" Terminal sessions
   for (const k of ["TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "SHELL_SESSION_HISTORY"]) delete env[k];
-  env.TERM_PROGRAM = "Troika";
+  env.TERM_PROGRAM = "Synetheon";
   if (process.platform === "win32") {
     // Bun's pseudo-terminal is POSIX-only
     ws.send(JSON.stringify({ t: "exit", code: -1, error: "The built-in terminal is not available on Windows yet." }));

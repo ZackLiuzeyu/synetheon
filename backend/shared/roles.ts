@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — what an agent's role means to the team protocol
+// Synetheon — what an agent's role means to the team protocol
 // ============================================================================
 // A role is more than a label. Reviewer-like roles (QA, reviewers, leads, and in
 // research teams the editor / 审稿 / 审核 / 评审 roles):

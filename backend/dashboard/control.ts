@@ -464,7 +464,7 @@ const handlers: Record<string, Handler> = {
       const fs = await import("node:fs");
       const os = await import("node:os");
       const path = await import("node:path");
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "troika-cli-test-"));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-cli-test-"));
       try {
         const mcpFile = path.join(dir, "mcp.json");
         fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: {} }));

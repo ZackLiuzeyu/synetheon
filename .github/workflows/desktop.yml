@@ -5,7 +5,7 @@ name: desktop
 
 on:
   push:
-    branches: [main, "troika-*"]
+    branches: [main, "synetheon-*"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -51,9 +51,9 @@ jobs:
         run: BUN="$(command -v bun)" bash scripts/build_linux.sh
       - name: Smoke test (launch app, wait for its backend)
         run: |
-          cd dist/troika-linux-x64
+          cd dist/synetheon-linux-x64
           export HOME=$(mktemp -d)
-          xvfb-run -a ./troika > "$RUNNER_TEMP/app.log" 2>&1 &
+          xvfb-run -a ./synetheon > "$RUNNER_TEMP/app.log" 2>&1 &
           ok=0
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:7900/api/broker >/dev/null 2>&1; then ok=1; break; fi
@@ -66,8 +66,8 @@ jobs:
           curl -fsS http://127.0.0.1:7900/ | head -c 300; echo
       - uses: actions/upload-artifact@v4
         with:
-          name: troika-linux-x64
-          path: dist/troika-linux-x64.tar.gz
+          name: synetheon-linux-x64
+          path: dist/synetheon-linux-x64.tar.gz
 
   windows:
     runs-on: windows-2022
@@ -98,7 +98,7 @@ jobs:
       - name: Smoke test (launch app, wait for its backend)
         shell: pwsh
         run: |
-          $exe = Resolve-Path dist/troika-windows-x64/troika.exe
+          $exe = Resolve-Path dist/synetheon-windows-x64/synetheon.exe
           $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
           $ok = $false
           for ($i = 0; $i -lt 90; $i++) {
@@ -116,5 +116,5 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
-          name: troika-windows-x64
-          path: dist/troika-windows-x64.zip
+          name: synetheon-windows-x64
+          path: dist/synetheon-windows-x64.zip

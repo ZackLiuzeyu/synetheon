@@ -16,7 +16,7 @@ Future<void> main() async {
   await I18n.load();
   // Shown on the licenses page next to the Flutter packages' own
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(['Troika', 'multiagents'], await rootBundle.loadString('assets/licenses/troika-LICENSE.txt'));
+    yield LicenseEntryWithLineBreaks(['Synetheon', 'multiagents'], await rootBundle.loadString('assets/licenses/synetheon-LICENSE.txt'));
     yield LicenseEntryWithLineBreaks(['Bun'], await rootBundle.loadString('assets/licenses/bun-LICENSE.md'));
   });
   final prefs = await SharedPreferences.getInstance();
@@ -133,7 +133,7 @@ class _MultiagentsAppState extends State<MultiagentsApp> {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) => MaterialApp(
-        title: 'Troika',
+        title: 'Synetheon',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: app.messengerKey,
         theme: appTheme(Brightness.light),

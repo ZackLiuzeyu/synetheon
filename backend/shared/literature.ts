@@ -1,5 +1,5 @@
 // ============================================================================
-// Troika — literature checks: is a reference real, and is it what it claims?
+// Synetheon — literature checks: is a reference real, and is it what it claims?
 // ============================================================================
 // Sources (public, no key needed):
 //   Crossref REST API   api.crossref.org   DOI lookup, bibliographic search, updates (retractions)
@@ -9,7 +9,7 @@
 // The reference text itself is sent to these services: that is the check.
 // ============================================================================
 
-const UA = "Troika/1.0 (reference verification)";
+const UA = "Synetheon/1.0 (reference verification)";
 const TIMEOUT_MS = 15_000;
 
 export interface LitRecord {
@@ -199,13 +199,13 @@ const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils";
 
 async function pubmedSummary(pmids: string[], f: Fetch): Promise<LitRecord[]> {
   if (!pmids.length) return [];
-  const j = await getJson(`${EUTILS}/esummary.fcgi?db=pubmed&retmode=json&tool=troika&id=${pmids.join(",")}`, f);
+  const j = await getJson(`${EUTILS}/esummary.fcgi?db=pubmed&retmode=json&tool=synetheon&id=${pmids.join(",")}`, f);
   const res = j?.result ?? {};
   return (res.uids ?? pmids).map((id: string) => res[id]).filter((r: any) => r && !r.error).map(fromPubmed);
 }
 
 async function pubmedSearchIds(term: string, n: number, f: Fetch): Promise<string[]> {
-  const j = await getJson(`${EUTILS}/esearch.fcgi?db=pubmed&retmode=json&tool=troika&sort=relevance&retmax=${n}&term=${encodeURIComponent(term)}`, f);
+  const j = await getJson(`${EUTILS}/esearch.fcgi?db=pubmed&retmode=json&tool=synetheon&sort=relevance&retmax=${n}&term=${encodeURIComponent(term)}`, f);
   return (j?.esearchresult?.idlist ?? []) as string[];
 }
 

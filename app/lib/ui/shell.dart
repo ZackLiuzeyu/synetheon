@@ -177,7 +177,7 @@ class _TopBar extends StatelessWidget {
           IconButton(tooltip: tr('Sessions and files'), icon: const Icon(Icons.view_sidebar_outlined, size: 18), onPressed: onLeft),
           Image.asset('assets/logo.png', width: 24, height: 24, filterQuality: FilterQuality.medium),
           const SizedBox(width: 8),
-          if (!narrow) const Text('Troika', style: TextStyle(fontWeight: FontWeight.w700)),
+          if (!narrow) Text(tr('Synetheon'), style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.2)),
           const SizedBox(width: 12),
           Expanded(
             child: Align(
@@ -1058,7 +1058,7 @@ class ConnectScreen extends StatelessWidget {
               children: [
                 Image.asset('assets/logo.png', width: 72, height: 72, filterQuality: FilterQuality.medium),
                 const SizedBox(height: 16),
-                const Text('Troika · AI听证会', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                const Text('Synetheon · 智谕', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 Text(
                   app.serverUrl,

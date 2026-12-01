@@ -16,7 +16,7 @@ test("the library has the medical-paper skill, with Claude Code frontmatter", ()
 });
 
 test("installing copies SKILL.md, references and templates; bad names are refused", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "troika-skill-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-skill-"));
   try {
     const dest = installSkill(dir, "medical-paper");
     expect(dest).toBe(path.join(dir, ".claude/skills/medical-paper"));
@@ -44,7 +44,7 @@ test("briefing and session config", () => {
 
 test("an installed skill is not a change of the project", async () => {
   expect(GENERATED).toContain(skillPath("medical-paper"));
-  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-skill-git-")));
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-skill-git-")));
   try {
     Bun.spawnSync(["git", "init", "-q"], { cwd: repo });
     installSkill(repo, "medical-paper");

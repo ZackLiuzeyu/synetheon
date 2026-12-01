@@ -32,7 +32,7 @@ async function call(op: string, opts: { query?: Record<string, string>; body?: R
 beforeEach(() => {
   // commit needs an identity; a clean machine (or the suite's temp HOME) has none
   Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
-  repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-git-")));
+  repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-git-")));
   sh(repo, "init", "-q", "-b", "main");
   project = path.join(repo, "paper");
   fs.mkdirSync(path.join(project, "sec"), { recursive: true });
@@ -48,7 +48,7 @@ afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
 
 describe("git changes", () => {
   test("a folder outside any repository reports repo: false, and init makes one", async () => {
-    const plain = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-plain-")));
+    const plain = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-plain-")));
     const saved = project;
     project = plain;
     try {

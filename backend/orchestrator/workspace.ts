@@ -1,10 +1,10 @@
 // ============================================================================
-// Troika — isolated workspaces (git worktrees), one per agent on request
+// Synetheon — isolated workspaces (git worktrees), one per agent on request
 // ============================================================================
 // An isolated agent works in its own checkout of the project's repository, on
 // its own branch, so agents working in parallel cannot overwrite each other:
 //
-//   ~/.multiagents/worktrees/<session>/<slot>-<name>/   branch troika/<session>/<slot>-<name>
+//   ~/.multiagents/worktrees/<session>/<slot>-<name>/   branch synetheon/<session>/<slot>-<name>
 //
 // The checkout starts from the repository's HEAD (uncommitted changes in the
 // main folder are not in it). Agents do not commit; a person reviews their
@@ -76,7 +76,7 @@ export function createWorkspace(projectDir: string, sessionId: string, slotId: n
   const sub = path.relative(top, fs.realpathSync(projectDir));
   const tag = `${slotId}-${slug(name)}`;
   const root = path.join(worktreesHome(), slug(sessionId), tag);
-  const branch = `troika/${slug(sessionId)}/${tag}`;
+  const branch = `synetheon/${slug(sessionId)}/${tag}`;
   fs.mkdirSync(path.dirname(root), { recursive: true });
   if (fs.existsSync(root)) git(top, ["worktree", "remove", "--force", root], [0, 128]);
   git(top, ["worktree", "prune"], [0]);
@@ -91,7 +91,7 @@ export function commitWorkspace(ws: Workspace, message: string): boolean {
   const pathspec = [".", ...GENERATED.map((g) => `:(exclude)${g}`)];
   git(ws.path, ["add", "-A", "--", ...pathspec]);
   if (git(ws.path, ["diff", "--cached", "--quiet"], [0, 1]).code === 0) return false;
-  git(ws.path, ["-c", "user.name=Troika", "-c", "user.email=troika@localhost", "commit", "-q", "--no-verify", "-m", message]);
+  git(ws.path, ["-c", "user.name=Synetheon", "-c", "user.email=synetheon@localhost", "commit", "-q", "--no-verify", "-m", message]);
   return true;
 }
 
@@ -112,7 +112,7 @@ export interface MergeResult {
  */
 export function mergeWorkspace(ws: Workspace, agentName: string): MergeResult {
   if (!fs.existsSync(ws.root)) throw new Error("The workspace no longer exists");
-  commitWorkspace(ws, `Work of ${agentName} (Troika workspace)`);
+  commitWorkspace(ws, `Work of ${agentName} (Synetheon workspace)`);
   const changed = git(ws.repo, ["diff", "--name-only", `${ws.base}..${ws.branch}`]).out.split("\n").filter(Boolean);
   if (!changed.length) return { workspace: ws, files: [], conflicts: [], message: "Nothing to merge: the workspace has no changes" };
   const dirty = git(ws.repo, ["status", "--porcelain=v1", "--", ...changed]).out.split("\n").filter(Boolean);

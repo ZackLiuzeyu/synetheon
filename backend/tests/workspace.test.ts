@@ -14,7 +14,7 @@ const sh = (cwd: string, ...args: string[]) => {
 
 beforeEach(() => {
   Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
-  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "troika-ws-")));
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "synetheon-ws-")));
   process.env.MULTIAGENTS_WORKTREES = path.join(tmp, "worktrees");
   repo = path.join(tmp, "repo");
   project = path.join(repo, "paper");
@@ -33,7 +33,7 @@ afterEach(() => {
 
 test("a workspace is a checkout on its own branch, at the project's place inside it", () => {
   const ws = createWorkspace(project, "My Session", 7, "Claude Writer");
-  expect(ws.branch).toBe("troika/my-session/7-claude-writer");
+  expect(ws.branch).toBe("synetheon/my-session/7-claude-writer");
   expect(ws.path).toBe(path.join(ws.root, "paper"));
   expect(fs.readFileSync(path.join(ws.path, "intro.md"), "utf8")).toBe("a\nb\n");
   expect(sh(repo, "worktree", "list")).toContain(ws.root);

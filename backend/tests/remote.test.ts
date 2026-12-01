@@ -14,30 +14,30 @@ describe("compute on a server", () => {
   });
 
   test("host and folder are checked; a default folder per project", () => {
-    expect(validRemote({ host: "lab", dir: "~/troika/sle" })).toEqual({ host: "lab", dir: "~/troika/sle" });
+    expect(validRemote({ host: "lab", dir: "~/synetheon/sle" })).toEqual({ host: "lab", dir: "~/synetheon/sle" });
     expect(() => validRemote({ host: "lab; rm -rf ~", dir: "~/x" })).toThrow("Host name");
     expect(() => validRemote({ host: "lab", dir: "~/x; rm -rf ~" })).toThrow("plain path");
     expect(validRemote(null)).toBeNull();
-    expect(defaultRemoteDir("SLE paper", "/Users/me/troika-sle-paper")).toBe("~/troika/troika-sle-paper");
+    expect(defaultRemoteDir("SLE paper", "/Users/me/synetheon-sle-paper")).toBe("~/synetheon/synetheon-sle-paper");
   });
 
   test("the scripts carry the lessons of the first run: no multiplexing, retries, waiting in the turn", () => {
-    const s = remoteScripts({ host: "lab", dir: "~/troika/sle" });
+    const s = remoteScripts({ host: "lab", dir: "~/synetheon/sle" });
     expect(s["lab.sh"]).toContain("ControlPath=none");
     expect(s["lab.sh"]).toContain("ssh -o BatchMode=yes");
-    expect(s["lab.sh"]).toContain(" lab \"mkdir -p ~/troika/sle && cd ~/troika/sle");
+    expect(s["lab.sh"]).toContain(" lab \"mkdir -p ~/synetheon/sle && cd ~/synetheon/sle");
     expect(s["lab.sh"]).toContain("[ $code -ne 255 ] && exit $code");
-    expect(s["lab-push.sh"]).toContain("lab:troika/sle/");
+    expect(s["lab-push.sh"]).toContain("lab:synetheon/sle/");
     expect(s["lab-pull.sh"]).toContain("--max-size=50m");
     expect(s["lab-wait.sh"]).toContain("still running after");
   });
 
   test("installed as executables in tools/, and every agent is told how to use them", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "proj-"));
-    const written = installRemoteTools(dir, { host: "lab", dir: "~/troika/sle" });
+    const written = installRemoteTools(dir, { host: "lab", dir: "~/synetheon/sle" });
     expect(written.sort()).toEqual(["tools/lab-pull.sh", "tools/lab-push.sh", "tools/lab-wait.sh", "tools/lab.sh"]);
     expect(fs.statSync(path.join(dir, "tools", "lab.sh")).mode & 0o111).toBeTruthy();
-    const b = remoteBriefing({ host: "lab", dir: "~/troika/sle" });
+    const b = remoteBriefing({ host: "lab", dir: "~/synetheon/sle" });
     expect(b).toContain("COMPUTE ON THE SERVER (lab)");
     expect(b).toContain("tools/lab-wait.sh");
     // An agent whose own sandbox cannot reach the server knows how to work around it with the team
