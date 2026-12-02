@@ -12,7 +12,7 @@ class TeamTemplate {
     required this.goalHint,
     required this.agents,
     required this.plan,
-    this.skills = const ['medical-paper'],
+    this.skills = const ['medical-paper', 'academic-figure-skill'],
   });
   final String title;
   final String goalHint;
@@ -59,7 +59,7 @@ const researchTemplates = <TeamTemplate>[
   TeamTemplate(
     title: '全流程：选题→开题→分析→写作',
     goalHint: '例：我想做狼疮肾炎肾小管损伤方向的生信研究，用公开数据，目标 OA 期刊（如 Frontiers in Immunology），半年内投稿。',
-    skills: ['research-proposal', 'bioinformatics-analysis', 'medical-paper'],
+    skills: ['research-proposal', 'bioinformatics-analysis', 'medical-paper', 'academic-figure-skill'],
     agents: [
       TemplateAgent(
         'codex',

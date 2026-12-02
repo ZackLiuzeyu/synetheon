@@ -144,6 +144,16 @@ class LocalBackendImpl implements LocalBackend {
     }
 
     final env = Map<String, String>.from(Platform.environment);
+    // Windows has no HOME: the backend builds ~/.multiagents from it, and without it 1.0.0 kept the
+    // sessions database inside the program folder (backend\undefined\.multiagents). Use the
+    // profile folder, and move data left in the program folder there once.
+    if (Platform.isWindows && (env['HOME'] ?? '').isEmpty) {
+      final profile = env['USERPROFILE'] ?? '';
+      if (profile.isNotEmpty) {
+        env['HOME'] = profile;
+        _adoptLegacyData(profile);
+      }
+    }
     // Windows names it "Path"; the copy is case-sensitive, so drop it before setting PATH
     if (Platform.isWindows) env.removeWhere((k, _) => k.toUpperCase() == 'PATH');
     env
@@ -222,6 +232,35 @@ class LocalBackendImpl implements LocalBackend {
       _set(BackendStatus.stopped);
     } finally {
       _stopping = false;
+    }
+  }
+
+  /// 1.0.0 on Windows wrote its data under <backend>\undefined\.multiagents (HOME unset).
+  void _adoptLegacyData(String profile) {
+    try {
+      final legacy = Directory('$_dir${Platform.pathSeparator}undefined${Platform.pathSeparator}.multiagents');
+      final target = Directory('$profile${Platform.pathSeparator}.multiagents');
+      if (!legacy.existsSync() || target.existsSync()) return;
+      try {
+        legacy.renameSync(target.path);
+      } on FileSystemException {
+        _copyTree(legacy, target);
+      }
+      _append('[app] moved data from ${legacy.path} to ${target.path}');
+    } catch (e) {
+      _append('[app] could not move data from the program folder: $e');
+    }
+  }
+
+  static void _copyTree(Directory from, Directory to) {
+    to.createSync(recursive: true);
+    for (final e in from.listSync()) {
+      final name = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
+      if (e is Directory) {
+        _copyTree(e, Directory('${to.path}${Platform.pathSeparator}$name'));
+      } else if (e is File) {
+        e.copySync('${to.path}${Platform.pathSeparator}$name');
+      }
     }
   }
 

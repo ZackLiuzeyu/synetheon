@@ -31,6 +31,12 @@ APP_DIR = os.path.join(ROOT, "app")
 BACKEND = os.path.join(ROOT, "backend")
 DIST = os.path.join(ROOT, "dist")
 PUBSPEC = os.path.join(APP_DIR, "pubspec.yaml")
+VERSION_DART = os.path.join(APP_DIR, "lib", "core", "version.dart")
+SITE_ROOT = os.path.expanduser("~/Desktop/公司官网")
+UPLOAD = os.path.join(DIST, "website-upload", "product", "synetheon", "releases")
+REPO = "ZackLiuzeyu/troika"
+# Where the official site serves Synetheon: (ssh host, site folder on the server)
+SERVERS = [("aliyun", "/var/www/punovia-website"), ("gcp", "/var/www/website")]
 APP = os.path.join(DIST, "Synetheon.app")
 RECORD = os.path.join(ROOT, "docs", "releases.md")
 NOTARY_PROFILE = os.environ.get("NOTARY_PROFILE", "punovia-notary")
@@ -130,14 +136,14 @@ def preflight(a):
     log(f"  分支：{branch}；工作区：{'有未提交改动' if dirty else '干净'}")
     if not a.no_git:
         if branch != "main":
-            problems.append(f"当前在 {branch} 分支，发布只从 main 打（或加 --no-git）")
+            warn(f"  从 {branch} 分支发布（标签与云端构建都基于这个分支）")
         if dirty and not a.allow_dirty:
             problems.append("工作区有未提交改动：先提交，或加 --allow-dirty（改动会一起进发布提交）")
-        out("git fetch -q origin main")
-        behind = out("git rev-list --count HEAD..origin/main") or "0"
+        out(f"git fetch -q origin {branch}")
+        behind = out(f"git rev-list --count HEAD..origin/{branch}") or "0"
         if behind != "0":
-            problems.append(f"本地落后 origin/main {behind} 个提交，先 git pull")
-    if a.github and subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+            problems.append(f"本地落后 origin/{branch} {behind} 个提交，先 git pull")
+    if (a.github or a.publish) and subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
         problems.append("gh 未登录（gh auth login），或去掉 --github")
     if problems:
         for p in problems:
@@ -186,7 +192,11 @@ def write_version(version, build):
     s = open(PUBSPEC, encoding="utf-8").read()
     s = re.sub(r"^version:.*$", f"version: {version}+{build}", s, count=1, flags=re.M)
     open(PUBSPEC, "w", encoding="utf-8").write(s)
-    log(f"  ✓ pubspec.yaml → {version}+{build}")
+    v = open(VERSION_DART, encoding="utf-8").read()
+    v = re.sub(r"^const appVersion = '.*';$", f"const appVersion = '{version}';", v, count=1, flags=re.M)
+    v = re.sub(r"^const appBuild = \d+;$", f"const appBuild = {build};", v, count=1, flags=re.M)
+    open(VERSION_DART, "w", encoding="utf-8").write(v)
+    log(f"  ✓ pubspec.yaml、version.dart → {version}+{build}")
 
 
 # ---------------------------------------------------------------- 3. 测试
@@ -375,16 +385,17 @@ def record(version, build, notes, dmg):
 
 
 def git_release(version, build, a):
-    title("8. Git：提交版本号、打标签、推送")
+    title("Git：提交版本号、打标签、推送")
     run(["git", "add", "-A"])
     msg = f"Release v{version} (build {build})\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     run(["git", "commit", "-q", "-m", msg])
     run(["git", "tag", "-a", f"v{version}", "-m", f"Synetheon v{version}"])
-    if confirm(f"  推送 main 和标签 v{version} 到 origin？", a.yes):
-        run(["git", "push", "-q", "origin", "main", f"v{version}"])
+    branch = out(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+    if confirm(f"  推送 {branch} 和标签 v{version} 到 origin？", a.yes):
+        run(["git", "push", "-q", "origin", f"HEAD:{branch}", f"v{version}"])
         log("  ✓ 已推送")
     else:
-        warn("没有推送；之后手动：git push origin main v" + version)
+        warn(f"没有推送；之后手动：git push origin {branch} v{version}（云端构建需要先推送）")
 
 
 def github_release(version, notes, dmg, a):
@@ -396,6 +407,144 @@ def github_release(version, notes, dmg, a):
         return
     run(["gh", "release", "create", f"v{version}", dmg, "--title", f"Synetheon v{version}", "--notes", body])
     log("  ✓ GitHub Release 已创建")
+
+
+# ---------------------------------------------------------------- 7. 应用内更新包与云端构建（同医记通）
+
+def build_update_zip(version):
+    """Mac 应用内更新包：已装订公证票据的 App 打成 ZIP（应用内更新解包后再校验签名与 Gatekeeper）。"""
+    title("7. Mac 应用内更新 ZIP")
+    z = os.path.join(DIST, f"Synetheon-{version}-mac-update.zip")
+    if os.path.exists(z):
+        os.remove(z)
+    run(["ditto", "-c", "-k", "--keepParent", APP, z])
+    check = tempfile.mkdtemp(prefix="synetheon-zip-")
+    try:
+        run(["ditto", "-x", "-k", z, check])
+        app = os.path.join(check, "Synetheon.app")
+        if subprocess.run(["spctl", "-a", "-t", "execute", app], capture_output=True).returncode != 0:
+            die("更新 ZIP 里的 App 未通过 Gatekeeper")
+    finally:
+        shutil.rmtree(check, ignore_errors=True)
+    log(f"  ✓ {os.path.basename(z)}（{os.path.getsize(z) / 1048576:.1f} MB），解包后通过 Gatekeeper")
+    return z
+
+
+def cloud_builds(version, run_id=None):
+    """Windows 安装程序与免安装包、Linux 便携包：GitHub Actions desktop.yml 按当前提交构建。"""
+    title("8. Windows / Linux 云端构建")
+    branch = out(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+    sha = out(["git", "rev-parse", "HEAD"])
+    if not run_id:
+        run(["gh", "workflow", "run", "desktop.yml", "-R", REPO, "--ref", branch])
+        for _ in range(30):
+            time.sleep(5)
+            j = json.loads(out(["gh", "run", "list", "-R", REPO, "-w", "desktop.yml", "-L", "5", "--json", "databaseId,headSha,event"]))
+            mine = [r for r in j if r["headSha"] == sha and r["event"] == "workflow_dispatch"]
+            if mine:
+                run_id = str(mine[0]["databaseId"])
+                break
+        else:
+            die("没有找到刚触发的云端构建")
+    log(f"  云端构建 {run_id}，等待完成…")
+    if subprocess.run(["gh", "run", "watch", run_id, "-R", REPO, "--exit-status", "--interval", "30"], capture_output=True).returncode != 0:
+        die(f"云端构建失败：gh run view {run_id} -R {REPO} --log-failed")
+    dest = os.path.join(DIST, f"ci-{version}")
+    shutil.rmtree(dest, ignore_errors=True)
+    run(["gh", "run", "download", run_id, "-R", REPO, "-D", dest])
+    found = {}
+    for root, _, files in os.walk(dest):
+        for f in files:
+            full = os.path.join(root, f)
+            if f == f"Synetheon-Setup-{version}-x64.exe":
+                found["windows"] = full
+            elif f == "synetheon-windows-x64.zip":
+                found["windowsPortable"] = full
+            elif f == "synetheon-linux-x64.tar.gz":
+                found["linux"] = full
+    missing = {"windows", "windowsPortable", "linux"} - found.keys()
+    if missing:
+        die(f"云端构建产物缺少：{', '.join(sorted(missing))}（Windows 安装程序要与版本 {version} 同名）")
+    for k, v in found.items():
+        log(f"  ✓ {k}: {os.path.relpath(v, ROOT)}")
+    return found
+
+
+def sha_size(path):
+    return sha256(path), os.path.getsize(path)
+
+
+def publish(version, build, notes, files, notes_en=None, force=False, min_supported=None):
+    """同医记通：安装包按 SHA-256 前 8 位命名，上传两台官网服务器，原子更新 latest.json 与 version.json，
+    并改写官网下载页的发布数据（synetheon-download.ts，页面需重新构建部署）。"""
+    title("9. 发布到官网（安装包 · latest.json · version.json）")
+    os.makedirs(UPLOAD, exist_ok=True)
+    names = {"mac": "mac-universal", "macUpdate": "mac-universal-update", "windows": "windows-x64-setup",
+             "windowsPortable": "windows-x64-portable", "linux": "linux-x64"}
+    ext = {"mac": "dmg", "macUpdate": "zip", "windows": "exe", "windowsPortable": "zip", "linux": "tar.gz"}
+    pub = {}
+    for key, src in files.items():
+        digest, size = sha_size(src)
+        name = f"Synetheon-{version}-{names[key]}-{digest[:8]}.{ext[key]}"
+        dst = os.path.join(UPLOAD, name)
+        if not os.path.exists(dst):
+            shutil.copy2(src, dst)
+        pub[key] = {"name": name, "url": f"/product/synetheon/releases/{name}", "bytes": size, "sha256": digest,
+                    "size": f"{size / 1048576:.1f} MB"}
+        log(f"  {name}  {pub[key]['size']}")
+    today = datetime.date.today().isoformat()
+    item = lambda k: {"available": True, "url": pub[k]["url"], "version": version, "size": pub[k]["size"], "sha256": pub[k]["sha256"]}
+    latest = {"schemaVersion": 1, "platforms": {
+        "mac": {**item("mac"), "system": "macOS 12.0 或更新版本", "architecture": "通用版 · Apple 芯片与 Intel", "releasedAt": today,
+                "updatePackage": item("macUpdate")},
+        "windows": {**item("windows"), "system": "Windows 10 / 11", "architecture": "x64", "releasedAt": today,
+                    "portable": item("windowsPortable")},
+        "linux": {**item("linux"), "system": "glibc 2.34+，GTK 3", "architecture": "x86_64", "releasedAt": today},
+    }}
+    version_json = {"latestVersion": version, "latestBuild": build, "minSupportedVersion": min_supported or "1.0.0",
+                    "title": f"智谕 {version} 已发布", "titleEn": f"Synetheon {version} is available",
+                    "releaseNotes": "\n".join(notes), "releaseNotesEn": "\n".join(notes_en or []),
+                    "isForce": bool(force), "publishDate": today}
+    for fname, data in (("latest.json", latest), ("version.json", version_json)):
+        with open(os.path.join(DIST, f"synetheon-{fname}"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    for host, site in SERVERS:
+        rel = f"{site}/product/synetheon/releases"
+        log(f"  上传到 {host}:{rel}")
+        run(["rsync", "-t", "--chmod=F644", *[os.path.join(UPLOAD, p["name"]) for p in pub.values()], f"{host}:{rel}/"])
+        # 清单最后上传，先写临时文件再改名：客户端不会读到半个文件，也不会先于安装包看到新版本
+        for fname, target in (("latest.json", f"{rel}/latest.json"), ("version.json", f"{site}/product/synetheon/version.json")):
+            run(["rsync", "-t", "--chmod=F644", os.path.join(DIST, f"synetheon-{fname}"), f"{host}:{target}.tmp"])
+            run(["ssh", host, f"mv -f {target}.tmp {target}"])
+    for origin in ("https://punovia.cn", "https://punovia.com"):
+        for p in pub.values():
+            got = subprocess.run(["curl", "-sI", f"{origin}{p['url']}"], capture_output=True, text=True).stdout
+            length = re.search(r"(?im)^content-length:\s*(\d+)", got)
+            if not got.startswith(("HTTP/1.1 200", "HTTP/2 200")) or not length or int(length.group(1)) != p["bytes"]:
+                die(f"{origin}{p['url']} 不可用或大小不符")
+        for path in ("/product/synetheon/releases/latest.json", "/product/synetheon/version.json"):
+            body = subprocess.run(["curl", "-s", f"{origin}{path}"], capture_output=True, text=True).stdout
+            if f'"{version}"' not in body:
+                die(f"{origin}{path} 还不是 {version}")
+        log(f"  ✓ {origin}：安装包、latest.json、version.json 均已就绪")
+    # 官网下载页的发布数据（两个站点同一份）
+    ts = ("// The one source for Synetheon's published release: version, date, files, sizes, SHA-256 and\n"
+          "// requirements. Product page, download page, news page and the .md route all read it.\n"
+          "// Written by multiagent/scripts/release_sop.py when it publishes a release.\n"
+          "export type SynetheonFile = { url: string; name: string; bytes: number; size: string; sha256: string };\n\n"
+          "const file = (name: string, bytes: number, sha256: string): SynetheonFile =>\n"
+          "  ({ url: `/product/synetheon/releases/${name}`, name, bytes, size: `${(bytes / 1048576).toFixed(1)} MB`, sha256 });\n\n"
+          "export const SYNETHEON_RELEASE = {\n"
+          f"  version: '{version}',\n  date: '{today}',\n"
+          + "".join(f"  {k}: file('{pub[k]['name']}', {pub[k]['bytes']}, '{pub[k]['sha256']}'),\n" for k in ("mac", "macUpdate", "windows", "windowsPortable", "linux"))
+          + "  /** Folder inside the Linux archive */\n  linuxFolder: 'synetheon-linux-x64',\n};\n")
+    for sitedir in ("website-cn", "website"):
+        path = os.path.join(SITE_ROOT, sitedir, "src", "data", "synetheon-download.ts")
+        if os.path.isfile(path):
+            open(path, "w", encoding="utf-8").write(ts)
+            log(f"  ✓ {sitedir}/src/data/synetheon-download.ts → {version}")
+    warn("  官网下载页与新闻页需重新构建并部署（新闻页的更新记录在 src/data/synetheon-releases.ts）")
 
 
 def main():
@@ -411,6 +560,11 @@ def main():
     p.add_argument("--no-git", action="store_true", help="不改版本号提交、不打标签、不推送")
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--github", action="store_true", help="创建 GitHub Release 并上传 DMG")
+    p.add_argument("--notes-en", help="英文更新说明，多条用 ; 分隔")
+    p.add_argument("--publish", action="store_true", help="同医记通：云端构建 Windows/Linux，上传官网并更新 latest.json / version.json")
+    p.add_argument("--ci-run", help="复用已完成的云端构建（run id），不再触发新的")
+    p.add_argument("--force-update", action="store_true", help="version.json 设为强制更新")
+    p.add_argument("--min-supported", help="version.json 的 minSupportedVersion（低于它的客户端强制更新）")
     a = p.parse_args()
     os.chdir(ROOT)
     started = time.time()
@@ -428,6 +582,7 @@ def main():
         die("已取消")
 
     old_pubspec = open(PUBSPEC, encoding="utf-8").read()
+    old_version_dart = open(VERSION_DART, encoding="utf-8").read()
     write_version(version, build)
     try:
         if not a.skip_tests:
@@ -435,19 +590,29 @@ def main():
         build_app(a, version, build)
         dmg = build_dmg(version, auth)
         verify(dmg)
+        update_zip = build_update_zip(version)
     except SystemExit:
         if a.no_git:
             open(PUBSPEC, "w", encoding="utf-8").write(old_pubspec)
-            warn("已恢复 pubspec.yaml 的版本号")
+            open(VERSION_DART, "w", encoding="utf-8").write(old_version_dart)
+            warn("已恢复 pubspec.yaml 与 version.dart 的版本号")
         raise
     if not a.no_install:
         install()
     cleanup_app_copies()
     if a.no_git:  # 试跑：不留版本号改动和发布记录
         open(PUBSPEC, "w", encoding="utf-8").write(old_pubspec)
+        open(VERSION_DART, "w", encoding="utf-8").write(old_version_dart)
     else:
         record(version, build, notes, dmg)
         git_release(version, build, a)
+    if a.publish:
+        if a.no_git and not a.ci_run:
+            die("--publish 需要云端按本次提交构建：去掉 --no-git，或用 --ci-run 指定已完成的构建")
+        ci = cloud_builds(version, a.ci_run)
+        publish(version, build, notes, {"mac": dmg, "macUpdate": update_zip, **ci},
+                notes_en=[n.strip() for n in (a.notes_en or "").split(";") if n.strip()],
+                force=a.force_update, min_supported=a.min_supported)
     if a.github:
         github_release(version, notes, dmg, a)
 

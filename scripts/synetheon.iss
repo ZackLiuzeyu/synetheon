@@ -57,6 +57,21 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+; In-app updates run this installer silently over the installed copy (/VERYSILENT /DIR=…).
+; The code folders are replaced as a whole so files a new version drops do not linger. Only code:
+; 1.0.0 kept its sessions under {app}\backend\undefined\.multiagents (HOME unset on Windows),
+; which 1.1.0 moves to the profile on first start, so backend\ itself is never removed.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\backend\adapters"
+Type: filesandordirs; Name: "{app}\backend\cli"
+Type: filesandordirs; Name: "{app}\backend\dashboard"
+Type: filesandordirs; Name: "{app}\backend\orchestrator"
+Type: filesandordirs; Name: "{app}\backend\shared"
+Type: filesandordirs; Name: "{app}\backend\skills"
+Type: filesandordirs; Name: "{app}\backend\node_modules"
+Type: filesandordirs; Name: "{app}\data"
+Type: filesandordirs; Name: "{app}\web"
+
 [Icons]
 Name: "{group}\{cm:AppTitle}"; Filename: "{app}\synetheon.exe"
 Name: "{group}\{cm:UninstallProgram,Synetheon}"; Filename: "{uninstallexe}"

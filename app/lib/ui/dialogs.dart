@@ -1086,7 +1086,7 @@ class _TeamAgent {
 }
 
 const _defaultPreset = 'Research + Analysis + Review';
-const _defaultSkills = ['medical-paper', 'bioinformatics-analysis'];
+const _defaultSkills = ['medical-paper', 'bioinformatics-analysis', 'academic-figure-skill'];
 const _teamPresets = {
   // The default: Codex researches, Gemini (high volume) analyses, Claude reviews both
   _defaultPreset: [
@@ -1961,7 +1961,7 @@ Future<void> brokerDialog(BuildContext context, AppController app) async {
   );
 }
 
-const appVersion = '1.0.0';
+// appVersion lives in core/version.dart
 
 // --- App settings: connection, local backend, language, theme ---
 

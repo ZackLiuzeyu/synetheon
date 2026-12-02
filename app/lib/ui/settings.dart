@@ -1,5 +1,7 @@
 // Settings: one window, a section list on the left and its page on the right. Appearance applies
 // at once; the connection has its own "Save and reconnect".
+import 'update_dialog.dart';
+import '../core/version.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -153,7 +155,7 @@ class _SettingsState extends State<_Settings> {
                 'connection' => _Connection(app: app),
                 'remote' => RemoteAccessPanel(app: app),
                 'help' => _Help(app: app),
-                _ => const _About(),
+                _ => _About(app: app),
               },
             ),
           ),
@@ -665,7 +667,8 @@ class _Help extends StatelessWidget {
 }
 
 class _About extends StatelessWidget {
-  const _About();
+  const _About({required this.app});
+  final AppController app;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -692,6 +695,12 @@ class _About extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: theme.hintColor),
         ),
         const SizedBox(height: 18),
+        FilledButton.icon(
+          icon: const Icon(Icons.system_update_alt, size: 16),
+          label: Text(I18n.lang == 'zh' ? '检查新版本' : 'Check for updates'),
+          onPressed: () => checkForUpdatesManually(context, app),
+        ),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           icon: const Icon(Icons.description_outlined, size: 16),
           label: Text(tr('Open-source licenses')),

@@ -55,3 +55,22 @@ test("an installed skill is not a change of the project", async () => {
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("the bundled academic-figure-skill installs with its references, scripts, assets and license", () => {
+  const s = listSkills().find((x) => x.name === "academic-figure-skill");
+  expect(s).toBeDefined();
+  expect(s!.description).toContain("scientific figure");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "afs-"));
+  try {
+    const dest = installSkill(dir, "academic-figure-skill");
+    for (const f of ["SKILL.md", "LICENSE", "references/directory-map.md", "scripts/check_figure.py", "assets/figures"]) {
+      expect(fs.existsSync(path.join(dest, f))).toBe(true);
+    }
+    // Example renders are kept small: every agent folder gets a copy
+    const size = (p: string): number => fs.statSync(p).isDirectory() ? fs.readdirSync(p).reduce((n, e) => n + size(path.join(p, e)), 0) : fs.statSync(p).size;
+    expect(size(dest)).toBeLessThan(15 * 1024 * 1024);
+    expect(skillsBriefing(["academic-figure-skill"])).toContain("relative to that skill's own folder");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

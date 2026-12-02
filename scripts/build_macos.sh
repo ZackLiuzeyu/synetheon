@@ -55,7 +55,73 @@ rsync -a --delete \
   --exclude '.git' --exclude '.github' --exclude 'tests' --exclude '*.bak' --exclude '.multiagents' \
   "$BACKEND/" "$RES/backend/"
 mkdir -p "$RES/bun"
-cp "$BUN" "$RES/bun/bun"
+install_universal_bun() {
+  local target="$1"
+  local archs
+  archs="$(lipo -archs "$BUN" 2>/dev/null || true)"
+  if [ "${UNIVERSAL:-1}" = "0" ] || (echo "$archs" | grep -qw arm64 && echo "$archs" | grep -qw x86_64); then
+    cp "$BUN" "$target"
+    return 0
+  fi
+
+  local ver cache_dir arm64_bin x64_bin
+  ver="$("$BUN" --version)"
+  cache_dir="${BUN_CACHE_DIR:-/tmp/synetheon-bun-cache}/v${ver}"
+  mkdir -p "$cache_dir"
+
+  fetch_bun_slice() {
+    local dst="$1"; shift
+    if [ -x "$dst" ]; then return 0; fi
+    local asset url tmpzip tmpdir
+    for asset in "$@"; do
+      url="https://github.com/oven-sh/bun/releases/download/bun-v${ver}/${asset}.zip"
+      tmpzip="$cache_dir/${asset}.zip"
+      tmpdir="$cache_dir/${asset}.tmp"
+      echo "==> downloading $url"
+      rm -rf "$tmpzip" "$tmpdir"
+      if curl -fsSL --retry 3 --retry-delay 3 "$url" -o "$tmpzip"; then
+        unzip -qo "$tmpzip" -d "$tmpdir"
+        local found
+        found="$(find "$tmpdir" -type f -name bun | head -1)"
+        if [ -n "$found" ]; then
+          chmod +x "$found"
+          mv "$found" "$dst"
+          rm -rf "$tmpzip" "$tmpdir"
+          return 0
+        fi
+      fi
+      rm -rf "$tmpzip" "$tmpdir"
+    done
+    return 1
+  }
+
+  if echo "$archs" | grep -qw arm64; then
+    arm64_bin="$BUN"
+    x64_bin="${BUN_X64:-$cache_dir/bun-x64}"
+    # Use baseline x64 so older Intel Macs without AVX2 (still on macOS 12+) work too
+    fetch_bun_slice "$x64_bin" "bun-darwin-x64-baseline" "bun-darwin-x64" \
+      || { echo "!! failed to download bun v${ver} for macOS x64 (set BUN_X64=/path/to/x64/bun or UNIVERSAL=0)" >&2; exit 1; }
+  elif echo "$archs" | grep -qw x86_64; then
+    x64_bin="$BUN"
+    arm64_bin="${BUN_ARM64:-$cache_dir/bun-arm64}"
+    fetch_bun_slice "$arm64_bin" "bun-darwin-aarch64" \
+      || { echo "!! failed to download bun v${ver} for macOS arm64 (set BUN_ARM64=/path/to/arm64/bun or UNIVERSAL=0)" >&2; exit 1; }
+  else
+    echo "!! unexpected bun archs: $archs" >&2
+    exit 1
+  fi
+
+  echo "==> creating universal bun (arm64 + x86_64)"
+  lipo -create "$arm64_bin" "$x64_bin" -output "$target"
+  local out_archs
+  out_archs="$(lipo -archs "$target")"
+  echo "    universal bun archs: $out_archs"
+  if ! (echo "$out_archs" | grep -qw arm64 && echo "$out_archs" | grep -qw x86_64); then
+    echo "!! universal bun verification failed: $out_archs" >&2
+    exit 1
+  fi
+}
+install_universal_bun "$RES/bun/bun"
 cp "$APP_SRC/assets/licenses/bun-LICENSE.md" "$RES/bun/LICENSE.md"
 chmod +x "$RES/bun/bun"
 

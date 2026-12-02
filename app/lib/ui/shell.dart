@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'update_dialog.dart';
+import '../core/update.dart' show updatesSupported;
 import 'reviews.dart';
 
 import 'package:flutter/foundation.dart';
@@ -50,6 +53,20 @@ class _ShellState extends State<Shell> {
     _rightW = p.getDouble('rightW') ?? _rightW;
     _leftOpen = p.getBool('leftOpen') ?? true;
     _rightOpen = p.getBool('rightOpen') ?? true;
+    // Like Medivia: a quiet update check a few seconds after the window is up (release builds)
+    if (!kDebugMode && updatesSupported) {
+      _updateCheck = Timer(const Duration(seconds: 3), () {
+        if (mounted) checkForUpdatesQuietly(context, app);
+      });
+    }
+  }
+
+  Timer? _updateCheck;
+
+  @override
+  void dispose() {
+    _updateCheck?.cancel();
+    super.dispose();
   }
 
   bool _homeTourAsked = false, _sessionTourAsked = false;
