@@ -40,3 +40,11 @@
 
 ## 五、这几轮新增的主要能力（便于对外介绍）
 古典界面（宋体、宣纸/藏青/古金、中英文字体分选）、启动动画、浑仪印图标；一页式 AI 接入向导（含国产 CLI、真实连通测试、按系统给命令）；全部标签页的新手引导；万能预览（TIFF/HEIC/Office/笔记本/音视频）；用量预警与自动暂停恢复；卡死工具与无人审批的自动处理；在服务器上计算（SSH）；网页版与加密公网分享；交叉审核与开题/成文两个决策关卡。
+
+## 六、1.1.0（2026-12-02）
+- 已发布并上线：安装包与 `latest.json`、`version.json` 在两台服务器的 `/product/synetheon/`；官网下载页、新闻页、主页（动态渐变背景）已部署（`~/Desktop/公司官网/deployment/20261202-synetheon-1.1.0/`）。
+- 新增：学术绘图技能 `backend/skills/academic-figure-skill`（Apache-2.0，NOTICE 已注明）；应用内更新（`app/lib/core/update*.dart`、`app/lib/ui/update_dialog.dart`，与医记通同一套规则：启动 3 秒静默检查、24 小时内不再提醒、isForce / minSupportedVersion 强制更新、设置 → 关于手动检查；Mac 用更新 ZIP 原位替换，Windows 安装版静默运行新安装程序覆盖安装、免安装版替换文件夹，Linux 替换程序文件夹）。
+- Windows 修复：后端的 HOME 设为用户目录；1.0.0 存在程序文件夹 `backend\undefined\.multiagents` 的数据首次启动自动迁移；安装程序只替换代码文件夹。
+- 发版：`python3 scripts/release_sop.py --version x.y.z --notes "…;…" --notes-en "…;…" --publish --yes`（构建公证 Mac、更新 ZIP、云端构建 Windows/Linux、上传两台服务器并最后更新清单，改写官网 `synetheon-download.ts`）；之后官网要重新构建部署，新闻条目写在 `src/data/synetheon-releases.ts`。
+- 待验证：应用内更新的真实端到端（1.0.0 没有更新功能，第一次真实更新是 1.1.0 → 下一版）；Windows 静默覆盖安装尚未在真机上跑过。
+- 注意：Mac 磁盘接近满（发版时下载失败过一次），发版前留出 3 GB 以上空间。
