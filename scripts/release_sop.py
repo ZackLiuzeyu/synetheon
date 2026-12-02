@@ -488,7 +488,10 @@ def publish(version, build, notes, files, notes_en=None, force=False, min_suppor
         name = f"Synetheon-{version}-{names[key]}-{digest[:8]}.{ext[key]}"
         dst = os.path.join(UPLOAD, name)
         if not os.path.exists(dst):
-            shutil.copy2(src, dst)
+            try:
+                os.link(src, dst)  # same disk: no second copy of a 100 MB package
+            except OSError:
+                shutil.copy2(src, dst)
         pub[key] = {"name": name, "url": f"/product/synetheon/releases/{name}", "bytes": size, "sha256": digest,
                     "size": f"{size / 1048576:.1f} MB"}
         log(f"  {name}  {pub[key]['size']}")
@@ -509,13 +512,15 @@ def publish(version, build, notes, files, notes_en=None, force=False, min_suppor
         with open(os.path.join(DIST, f"synetheon-{fname}"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
             f.write("\n")
+    for p in [*(os.path.join(UPLOAD, x["name"]) for x in pub.values()), *(os.path.join(DIST, f"synetheon-{n}") for n in ("latest.json", "version.json"))]:
+        os.chmod(p, 0o644)  # rsync -p keeps it: readable by the web server
     for host, site in SERVERS:
         rel = f"{site}/product/synetheon/releases"
         log(f"  上传到 {host}:{rel}")
-        run(["rsync", "-t", "--chmod=F644", *[os.path.join(UPLOAD, p["name"]) for p in pub.values()], f"{host}:{rel}/"])
+        run(["rsync", "-tp", *[os.path.join(UPLOAD, p["name"]) for p in pub.values()], f"{host}:{rel}/"])
         # 清单最后上传，先写临时文件再改名：客户端不会读到半个文件，也不会先于安装包看到新版本
         for fname, target in (("latest.json", f"{rel}/latest.json"), ("version.json", f"{site}/product/synetheon/version.json")):
-            run(["rsync", "-t", "--chmod=F644", os.path.join(DIST, f"synetheon-{fname}"), f"{host}:{target}.tmp"])
+            run(["rsync", "-tp", os.path.join(DIST, f"synetheon-{fname}"), f"{host}:{target}.tmp"])
             run(["ssh", host, f"mv -f {target}.tmp {target}"])
     for origin in ("https://punovia.cn", "https://punovia.com"):
         for p in pub.values():
