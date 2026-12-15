@@ -1,6 +1,12 @@
-# Synetheon · 智谕
+# 智谕（Synetheon）
 
-让 Claude Code、Codex、Gemini（Antigravity）三个命令行 agent 组成团队协作的桌面控制中心。Flutter 编写，macOS 为主，同一套代码可编译到 iOS / Android / Windows / Linux。
+智谕是多 Agent 协同工作平台：让来自不同服务商的 AI 在同一个工作空间中共享上下文、分工执行、交叉审核，关键决定由你作出。支持 macOS、Windows 与 Linux。
+
+[产品介绍](https://punovia.cn/product/synetheon) · [下载与安装](https://punovia.cn/product/synetheon/download) · [隐私政策](https://punovia.cn/product/synetheon/privacy-policy)
+
+智谕运行在你的电脑上。选定项目文件夹和目标，再挑选 AI 成员组成团队；它们在项目中读写文件、运行命令并互相沟通。你可以使用已登录的命令行 Agent，也可以接入 OpenAI 兼容 API（包括本地 Ollama）。一个 AI 账号或 API 密钥就能开始；跨服务商审核需要接入相应成员。智谕不提供模型，也不转售订阅。
+
+项目文件与会话保存在本机。成员工作所需的内容会由对应命令行工具或 API 发送给 AI 服务商。AI 生成内容可能有误，重要结论请自行核对。更多数据流向与权限边界见[官网说明](https://punovia.cn/product/synetheon)。
 
 基于 Arman Andreasyan 的开源项目 [multiagents](https://github.com/zetbrush/multiagents)（MIT 许可）改写，见 `LICENSE`、`NOTICE.md`。
 
@@ -8,7 +14,7 @@
 backend/   bun + TypeScript 后端（broker、调度器、控制台 API），即改写后的 multiagents
 app/       Flutter 客户端（重写了原网页的全部界面）
 scripts/   build_macos.sh：打包成自带后端的 .app
-dist/      打包产物 Synetheon.app
+dist/      本地打包产物（不纳入 Git）
 design/    图标源文件：make_icon.py 画图标，apply_icons.py 写入各平台（macOS/iOS/Android/Windows/Web）
 ```
 

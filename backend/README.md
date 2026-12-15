@@ -1,4 +1,6 @@
-# multiagents
+# multiagents 后端
+
+本目录包含智谕（Synetheon）使用的 multiagents 改写版。下面保留原项目的 CLI 与架构说明；智谕的产品介绍、下载和数据使用说明以[官网产品页](https://punovia.cn/product/synetheon)及[仓库首页](../README.md)为准。本目录不是独立的智谕安装包。
 
 [![npm version](https://img.shields.io/npm/v/multiagents.svg)](https://www.npmjs.com/package/multiagents)
 [![npm downloads](https://img.shields.io/npm/dm/multiagents.svg)](https://www.npmjs.com/package/multiagents)

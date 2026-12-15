@@ -1,7 +1,9 @@
-# 智谕 Synetheon 交接文档（2026-12-01）
+# 智谕 Synetheon 交接文档（2026-12-01，历史记录）
+
+本文件记录当时的发版状态；当前仓库名称和使用说明见[仓库首页](../README.md)。
 
 ## 一、当前状态
-- 仓库：`~/Desktop/multiagent`，分支 `troika-pncs-ui-gemini-driver`，远程 `origin = ZackLiuzeyu/troika`（`upstream` 是原作者 zetbrush/multiagents）。代码已全部推送。
+- 仓库：`~/Desktop/multiagent`，当前项目为 `ZackLiuzeyu/synetheon`（`upstream` 是原作者 zetbrush/multiagents）。
 - 测试：后端 `cd backend && HOME=$(mktemp -d) bun test`（511 个，全过）；界面 `cd app && flutter test`（103 个，全过）。
 - 已安装：`/Applications/Synetheon.app`（通用版 arm64 + x86_64，公司证书签名并已公证）。
 
@@ -17,7 +19,7 @@
 
 构建方式：
 - Mac：`python3 scripts/release_sop.py --version 1.0.0 --build 1 --no-git --skip-tests --yes`（签名、公证、DMG、安装）；只打 App 用 `scripts/build_macos.sh --install`，不公证加 `NOTARIZE=0`。
-- Windows/Linux：GitHub Actions `desktop.yml`，`gh workflow run desktop.yml -R ZackLiuzeyu/troika --ref troika-pncs-ui-gemini-driver`，产物用 `gh run download <id> -R ZackLiuzeyu/troika`。
+- Windows/Linux：GitHub Actions `desktop.yml`，`gh workflow run desktop.yml -R ZackLiuzeyu/synetheon --ref main`，产物用 `gh run download <id> -R ZackLiuzeyu/synetheon`。
 - 图标：`python3 scripts/make_icon.py`。
 
 ## 三、官网（`~/Desktop/公司官网/website-cn` 中文 / `website` 英文，Next.js）

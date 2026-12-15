@@ -22,7 +22,7 @@
 | 6. 验证 | 依次检查：<br>• App 签名完整<br>• App 与 DMG 都已装订票据<br>• Gatekeeper 对 App 和 DMG 都显示 `Notarized Developer ID`<br>• 挂载 DMG 后，里面的 App 也能通过 Gatekeeper | 任一项不过就停止 |
 | 7. 安装与清理 | 复制到 `/Applications/Synetheon.app`，然后删除 `dist/Synetheon.app` 和 Flutter 构建目录里的副本（并从系统注册中注销），所以启动台和聚焦里只会有一个 Synetheon；DMG 保留在 `dist/` | 正在运行的旧进程不会自动换新：先 ⌘Q，再重新打开 |
 | 8. Git | 写入 `docs/releases.md`（版本、说明、大小、SHA-256），提交 `Release vX.Y.Z`，打标签 `vX.Y.Z`，确认后推送 | — |
-| 9. GitHub Release | 仅在加 `--github` 时执行：创建 Release 并上传 DMG（仓库私有，只有有权限的人能下载） | — |
+| 9. GitHub Release | 仅在加 `--github` 时执行：创建 Release 并上传 DMG（公开仓库中的 Release 可供所有人下载） | — |
 
 ## 公证凭证
 

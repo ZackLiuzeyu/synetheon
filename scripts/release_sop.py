@@ -34,7 +34,7 @@ PUBSPEC = os.path.join(APP_DIR, "pubspec.yaml")
 VERSION_DART = os.path.join(APP_DIR, "lib", "core", "version.dart")
 SITE_ROOT = os.path.expanduser("~/Desktop/公司官网")
 UPLOAD = os.path.join(DIST, "website-upload", "product", "synetheon", "releases")
-REPO = "ZackLiuzeyu/troika"
+REPO = "ZackLiuzeyu/synetheon"
 # Where the official site serves Synetheon: (ssh host, site folder on the server)
 SERVERS = [("aliyun", "/var/www/punovia-website"), ("gcp", "/var/www/website")]
 APP = os.path.join(DIST, "Synetheon.app")
