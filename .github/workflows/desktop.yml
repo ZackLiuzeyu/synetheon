@@ -75,6 +75,7 @@ jobs:
         with:
           name: synetheon-linux-x64
           path: dist/synetheon-linux-x64.tar.gz
+          retention-days: 7
 
   windows:
     runs-on: windows-2022
@@ -146,3 +147,4 @@ jobs:
             dist/Synetheon-*.msix
             dist/Synetheon-test.cer
           if-no-files-found: error
+          retention-days: 7
